@@ -1,5 +1,3 @@
-import type * as React from "react";
-
 import { defaultEdgeToneClasses, pointsToPath } from "../diagram-utils";
 
 import { edgeToneByKind } from "./constants";
@@ -10,6 +8,7 @@ import type {
   RenderDependencyGraphEdge,
   RenderDependencyGraphNode,
 } from "./types";
+import type * as React from "react";
 
 export function DependencyGraphEdgeShape({
   edge,
