@@ -1,4 +1,4 @@
-import { getDependencyGraphNodeAccessibleName } from "./labels";
+import { getReactNodeAccessibleName } from "../diagram-utils";
 
 import type {
   DependencyGraphNodeMinimizeControl,
@@ -28,7 +28,7 @@ export function getDependencyGraphNodeMinimizeControl({
   }
 
   if (node.summary?.kind === "part" && node.summary.part) {
-    const label = getDependencyGraphNodeAccessibleName(node);
+    const label = getReactNodeAccessibleName(node.label, node.id);
 
     return {
       ariaLabel: `Expand ${label}`,
@@ -38,7 +38,7 @@ export function getDependencyGraphNodeMinimizeControl({
   }
 
   if (node.summary?.kind === "node" && node.summary.rootNode) {
-    const label = getDependencyGraphNodeAccessibleName(node);
+    const label = getReactNodeAccessibleName(node.label, node.id);
 
     return {
       ariaLabel: `Expand ${label}`,
@@ -57,7 +57,7 @@ export function getDependencyGraphNodeMinimizeControl({
     return undefined;
   }
 
-  const label = getDependencyGraphNodeAccessibleName(node);
+  const label = getReactNodeAccessibleName(node.label, node.id);
 
   return {
     ariaLabel: `Minimize ${label}`,

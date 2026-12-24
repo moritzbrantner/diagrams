@@ -2,15 +2,13 @@ import { cn } from "@moritzbrantner/ui";
 import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import * as React from "react";
 
-import {
-  getDependencyGraphActionAccessibleLabel,
-  getDependencyGraphNodeAccessibleName,
-} from "./labels";
+import { DiagramSvgItemActions } from "../diagram-svg-interaction";
+import { getReactNodeAccessibleName } from "../diagram-utils";
+
 import { DependencyGraphNodeShape } from "./node-shape";
 
 import type {
   DependencyGraphKeyboardMode,
-  DependencyGraphNodeAction,
   DependencyGraphNodeActionPlacement,
   DependencyGraphNodeMinimizeControl,
   DependencyGraphProps,
@@ -59,7 +57,7 @@ export function DependencyGraphInteractiveNode({
   const resolvedActions =
     typeof nodeActions === "function" ? nodeActions(node) : (nodeActions ?? []);
   const interactive = Boolean(onNodeSelect) && !disabled;
-  const accessibleName = getDependencyGraphNodeAccessibleName(node);
+  const accessibleName = getReactNodeAccessibleName(node.label, node.id);
   // A button node is named by its rendered content, so the name contains the visible text
   // (axe label-content-name-mismatch). Nodes without visible text keep the label.
   const elementRef = React.useRef<SVGGElement | null>(null);
@@ -150,11 +148,13 @@ export function DependencyGraphInteractiveNode({
         <DependencyGraphNodeMinimizeButton control={minimizeControl} node={node} />
       ) : null}
       {resolvedActions.length ? (
-        <DependencyGraphNodeActions
+        <DiagramSvgItemActions
           actions={resolvedActions}
-          node={node}
+          item={node}
+          slot="dependency-graph-node"
           placement={nodeActionPlacement}
-          onNodeActionSelect={onNodeActionSelect}
+          mergeClassNames
+          onActionSelect={onNodeActionSelect}
         />
       ) : null}
     </g>
@@ -187,66 +187,6 @@ function DependencyGraphNodeMinimizeButton({
           <Maximize2Icon aria-hidden="true" className="size-3.5" />
         )}
       </button>
-    </foreignObject>
-  );
-}
-
-function DependencyGraphNodeActions({
-  actions,
-  node,
-  placement,
-  onNodeActionSelect,
-}: {
-  actions: readonly DependencyGraphNodeAction[];
-  node: PositionedDependencyGraphNode;
-  placement: DependencyGraphNodeActionPlacement;
-  onNodeActionSelect?: DependencyGraphProps["onNodeActionSelect"];
-}) {
-  const actionSize = 28;
-  const actionGap = 4;
-  const width = actions.length * actionSize + Math.max(0, actions.length - 1) * actionGap;
-  const x = node.x + node.width - width - 8;
-  const y =
-    placement === "outside-top-end"
-      ? node.y - actionSize - 4
-      : node.y + node.height - actionSize - 8;
-
-  return (
-    <foreignObject
-      data-slot="dependency-graph-node-actions"
-      data-placement={placement}
-      x={x}
-      y={y}
-      width={width}
-      height={actionSize}
-    >
-      <div className="flex gap-1">
-        {actions.map((action) => (
-          <button
-            key={action.id}
-            type="button"
-            data-slot="dependency-graph-node-action"
-            data-action-id={action.id}
-            data-destructive={action.destructive ? "true" : undefined}
-            aria-label={getDependencyGraphActionAccessibleLabel(action)}
-            disabled={action.disabled}
-            className={cn(
-              "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium text-foreground shadow-sm outline-none transition-colors",
-              "hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
-              action.destructive &&
-                "text-destructive hover:bg-destructive/10 hover:text-destructive",
-              "[&_svg]:size-3.5",
-            )}
-            onClick={(event) => {
-              event.stopPropagation();
-              action.onSelect?.(node);
-              onNodeActionSelect?.(action, node);
-            }}
-          >
-            {action.icon ?? action.label}
-          </button>
-        ))}
-      </div>
     </foreignObject>
   );
 }

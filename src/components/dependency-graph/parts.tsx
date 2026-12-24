@@ -1,9 +1,7 @@
 import { cn } from "@moritzbrantner/ui";
 import { Minimize2Icon } from "lucide-react";
 
-import { defaultSvgToneClasses } from "../diagram-utils";
-
-import { getDependencyGraphPartAccessibleName } from "./labels";
+import { defaultSvgToneClasses, getReactNodeAccessibleName } from "../diagram-utils";
 
 import type { DependencyGraphMinimizeControls, PositionedDependencyGraphPart } from "./types";
 
@@ -24,7 +22,7 @@ export function DependencyGraphPartHull({
     );
   }
 
-  const label = getDependencyGraphPartAccessibleName(positionedPart.part);
+  const label = getReactNodeAccessibleName(positionedPart.part.label, positionedPart.part.id);
 
   return (
     <g data-slot="dependency-graph-part" data-part-id={positionedPart.part.id}>

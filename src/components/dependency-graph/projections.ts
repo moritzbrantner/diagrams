@@ -1,4 +1,4 @@
-import { clampFiniteNumber, getSpatialBounds } from "../diagram-utils";
+import { clampFiniteNumber, getReactNodeAccessibleName, getSpatialBounds } from "../diagram-utils";
 
 import {
   NODE_SUMMARY_PREFIX,
@@ -6,7 +6,6 @@ import {
   SUMMARY_NODE_HEIGHT,
   SUMMARY_NODE_WIDTH,
 } from "./constants";
-import { getDependencyGraphNodeAccessibleName } from "./labels";
 
 import type {
   DependencyGraphEdge,
@@ -181,7 +180,7 @@ function getDependencyGraphNodeSummaryNode(
     `${hiddenNodes.length} ${hiddenNodes.length === 1 ? "dependency" : "dependencies"}`;
 
   return {
-    description: `Collapsed from ${getDependencyGraphNodeAccessibleName(rootNode)}`,
+    description: `Collapsed from ${getReactNodeAccessibleName(rootNode.label, rootNode.id)}`,
     group: "Minimized branch",
     height,
     id: `${NODE_SUMMARY_PREFIX}${rootNode.id}`,

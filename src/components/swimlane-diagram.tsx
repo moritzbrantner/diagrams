@@ -3,29 +3,32 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramArrowMarker, getArrowMarkerProps } from "./diagram-arrow-marker";
+import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
+import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
+import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
   clampFiniteNumber,
-  diagramCanvasLabelVisibilityClass,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
   type DiagramItemAction,
   defaultEdgeToneClasses,
   defaultToneClasses,
   defaultSvgToneClasses,
-  getHullRoute,
-  getNearestDiagramItem,
   getReactNodeAccessibleName,
   getSpatialBounds,
-  isActivationKey,
   pointsToPath,
   useDiagramCanvasInteractions,
   useDiagramCanvasSettings,
   useControlledSetState,
   type DiagramDirection,
   type DiagramInteractiveProps,
+  type HullRoute,
   type DiagramPoint,
   type DiagramTone,
 } from "./diagram-utils";
+import { getNearestItemForKey, useDiagramItemFocus } from "./use-diagram-item-focus";
+import { withToggledId } from "./with-toggled-id";
 
 export type SwimlaneDiagramOrientation = "horizontal" | "vertical";
 export type SwimlaneDiagramStatus = "pending" | "active" | "done" | "blocked" | "warning";
@@ -189,11 +192,7 @@ function SwimlaneDiagram({
   ...props
 }: SwimlaneDiagramProps) {
   const markerPrefix = React.useId().replace(/:/g, "");
-  const {
-    menu: canvasSettingsMenu,
-    setScrollAreaElement: setCanvasSettingsScrollAreaElement,
-    svgProps: canvasSettingsSvgProps,
-  } = useDiagramCanvasSettings();
+  const canvasSettings = useDiagramCanvasSettings();
   const laneIds = React.useMemo(() => new Set(lanes.map((lane) => lane.id)), [lanes]);
   const validSteps = steps.filter((step) => laneIds.has(step.laneId));
   const positionedLanes = React.useMemo(
@@ -235,140 +234,28 @@ function SwimlaneDiagram({
     }))
     .filter((connector) => stepMap.has(connector.source) && stepMap.has(connector.target));
   const resolvedKeyboardMode = keyboardMode ?? (onStepSelect || stepActions ? "nodes" : "none");
-  const stepRefs = React.useRef(new Map<string, SVGGElement>());
-  const [internalFocusedStepId, setInternalFocusedStepId] = React.useState<string | null>(
-    () => defaultFocusedStepId ?? null,
-  );
-  const enabledSteps = React.useMemo(
-    () => renderSteps.filter((step) => !getStepDisabled?.(step)),
-    [getStepDisabled, renderSteps],
-  );
-  const requestedFocusedStepId =
-    focusedStepId !== undefined ? focusedStepId : internalFocusedStepId;
-  const effectiveFocusedStepId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledSteps.find((step) => step.id === requestedFocusedStepId)?.id ??
-        enabledSteps[0]?.id ??
-        null)
-      : null;
-  const setStepRef = React.useCallback((stepId: string, element: SVGGElement | null) => {
-    if (element) {
-      stepRefs.current.set(stepId, element);
-    } else {
-      stepRefs.current.delete(stepId);
-    }
-  }, []);
-  const focusStepById = React.useCallback(
-    (stepId: string | null) => {
-      const nextStep = stepId ? (stepMap.get(stepId) ?? null) : null;
-
-      if (focusedStepId === undefined) {
-        setInternalFocusedStepId(stepId);
-      }
-
-      onFocusedStepIdChange?.(nextStep);
-
-      if (stepId) {
-        queueMicrotask(() => stepRefs.current.get(stepId)?.focus());
-      }
-    },
-    [focusedStepId, onFocusedStepIdChange, stepMap],
-  );
-  const handleStepFocus = React.useCallback(
-    (step: RenderSwimlaneDiagramStep) => {
-      if (getStepDisabled?.(step)) {
-        return;
-      }
-
-      if (focusedStepId === undefined) {
-        setInternalFocusedStepId(step.id);
-      }
-
-      onFocusedStepIdChange?.(step);
-    },
-    [focusedStepId, getStepDisabled, onFocusedStepIdChange],
-  );
-  const handleStepKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<SVGGElement>, step: RenderSwimlaneDiagramStep) => {
-      if (resolvedKeyboardMode === "none" || getStepDisabled?.(step)) {
-        return;
-      }
-
-      if (isActivationKey(event)) {
-        event.preventDefault();
-        onStepSelect?.(step);
-        return;
-      }
-
-      if (event.key === "Escape") {
-        if (selectedStepId != null && onStepDeselect) {
-          event.preventDefault();
-          onStepDeselect();
-        }
-        return;
-      }
-
-      if (
-        event.key !== "ArrowRight" &&
-        event.key !== "ArrowLeft" &&
-        event.key !== "ArrowDown" &&
-        event.key !== "ArrowUp"
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      const nextStep = getNearestDiagramItem(
-        step,
-        enabledSteps.filter((item) => item.id !== step.id),
-        event.key,
-      );
-
-      if (nextStep) {
-        focusStepById(nextStep.id);
-      }
-    },
-    [
-      enabledSteps,
-      focusStepById,
-      getStepDisabled,
-      onStepDeselect,
-      onStepSelect,
-      resolvedKeyboardMode,
-      selectedStepId,
-    ],
-  );
+  const focus = useDiagramItemFocus({
+    items: renderSteps,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedStepId,
+    defaultFocusedId: defaultFocusedStepId,
+    selectedId: selectedStepId,
+    isItemDisabled: getStepDisabled,
+    getNextItem: getNearestItemForKey,
+    onFocusedItemChange: onFocusedStepIdChange,
+    onSelect: onStepSelect,
+    onDeselect: onStepDeselect,
+  });
   const toggleLane = React.useCallback(
     (lane: PositionedSwimlaneDiagramLane, collapsed: boolean) => {
-      const nextLaneIds = collapsed
-        ? Array.from(new Set([...internalCollapsedLaneIds, lane.id]))
-        : Array.from(internalCollapsedLaneIds).filter((id) => id !== lane.id);
+      const nextLaneIds = withToggledId(internalCollapsedLaneIds, lane.id, collapsed);
 
       setInternalCollapsedLaneIds(nextLaneIds);
       onCollapsedLaneIdsChange?.(nextLaneIds, lane, collapsed);
     },
     [internalCollapsedLaneIds, onCollapsedLaneIdsChange, setInternalCollapsedLaneIds],
   );
-  const connectorRoutes = validConnectors.flatMap((connector, index) => {
-    const source = stepMap.get(connector.source);
-    const target = stepMap.get(connector.target);
-
-    if (!source || !target) {
-      return [];
-    }
-
-    const route = getHullRoute({
-      source,
-      target,
-      edgeIndex: index,
-      obstacles: renderSteps,
-      points: connector.points,
-      waypoints: connector.waypoints,
-      selfLoop: source.id === target.id,
-    });
-
-    return [{ connector, connectorIndex: index, route }];
-  });
+  const connectorRoutes = routeDiagramEdges(validConnectors, stepMap, renderSteps);
   const routePoints = connectorRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds([...positionedLanes, ...renderSteps], routePoints);
   const canvasStyle = getDiagramCanvasStyle(bounds, {
@@ -385,7 +272,7 @@ function SwimlaneDiagram({
       label: step.label,
       bounds: { x: step.x, y: step.y, width: step.width, height: step.height },
     })),
-    edges: connectorRoutes.map(({ connector, route }) => ({
+    edges: connectorRoutes.map(({ edge: connector, route }) => ({
       id: connector.id,
       item: connector,
       sourceId: connector.source,
@@ -393,8 +280,7 @@ function SwimlaneDiagram({
       label: connector.label,
       kind: connector.kind,
       direction: connector.direction,
-      labelPoint:
-        route.labelPoint ?? route.points[Math.floor(route.points.length / 2)] ?? route.points[0],
+      labelPoint: getRouteLabelPoint(route),
     })),
     viewport,
     defaultViewport,
@@ -414,248 +300,144 @@ function SwimlaneDiagram({
     renderEdgeInspector,
     padding,
   });
-  const setScrollAreaElement = React.useCallback(
-    (element: HTMLDivElement | null) => {
-      setCanvasSettingsScrollAreaElement(element);
-      interaction.setScrollAreaElement(element);
-    },
-    [interaction, setCanvasSettingsScrollAreaElement],
-  );
   const markerId = `swimlane-diagram-arrow-${markerPrefix}`;
 
   return (
-    <figure
-      data-slot="swimlane-diagram"
+    <DiagramFigure
+      diagram="swimlane-diagram"
       data-orientation={orientation}
-      className={cn(
-        "grid min-w-0 gap-2 overflow-hidden rounded-md border bg-card text-card-foreground",
-        className,
-      )}
+      caption={caption}
+      className={className}
       {...props}
     >
-      <div
-        ref={setScrollAreaElement}
-        data-slot="swimlane-diagram-scroll-area"
-        role="region"
-        aria-label={`${ariaLabel} scroll area`}
-        className="relative overflow-auto"
+      <DiagramCanvas
+        diagram="swimlane-diagram"
+        ariaLabel={ariaLabel}
+        interactive={Boolean(onStepSelect || stepActions)}
+        canvasStyle={canvasStyle}
+        interaction={interaction}
+        settings={canvasSettings}
       >
-        <button type="button" className="sr-only">
-          Focus swimlane diagram scroll area
-        </button>
-        <svg
-          {...canvasSettingsSvgProps}
-          data-slot="swimlane-diagram-svg"
-          role={onStepSelect || stepActions ? "group" : "img"}
-          aria-label={ariaLabel}
-          viewBox={interaction.viewBox}
-          style={canvasStyle}
-          className={cn(
-            "block min-h-80 w-full min-w-160 text-foreground",
-            diagramCanvasLabelVisibilityClass,
-          )}
-          {...interaction.svgProps}
-        >
-          <defs>
-            <marker
-              id={markerId}
-              markerWidth="10"
-              markerHeight="10"
-              markerUnits="userSpaceOnUse"
-              refX="10"
-              refY="5"
-              orient="auto-start-reverse"
-              viewBox="0 0 10 10"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-current text-muted-foreground" />
-            </marker>
-          </defs>
-          {positionedLanes.length && renderSteps.length ? (
-            <>
-              <g data-slot="swimlane-diagram-lanes">
-                {positionedLanes.map((lane) => (
-                  <g
-                    key={lane.id}
-                    data-slot="swimlane-diagram-lane"
-                    data-tone={lane.tone ?? "muted"}
-                  >
-                    <rect
-                      x={lane.x}
-                      y={lane.y}
-                      width={lane.width}
-                      height={lane.height}
-                      rx={8}
-                      strokeWidth={1.5}
-                      className={defaultSvgToneClasses[lane.tone ?? "muted"]}
-                    />
-                    <foreignObject
-                      x={lane.x + 12}
-                      y={lane.y + 12}
-                      width={orientation === "horizontal" ? LANE_HEADER - 24 : lane.width - 24}
-                      height={72}
-                    >
-                      <div className="grid gap-1 text-sm">
-                        <div className="font-medium leading-5">{lane.label}</div>
-                        {lane.description ? (
-                          <div className="text-xs text-muted-foreground">{lane.description}</div>
-                        ) : null}
-                      </div>
-                    </foreignObject>
-                    {onCollapsedLaneIdsChange || collapsedLaneIds || defaultCollapsedLaneIds ? (
-                      <foreignObject
-                        x={lane.x + lane.width - 64}
-                        y={lane.y + 12}
-                        width={56}
-                        height={28}
-                      >
-                        <button
-                          type="button"
-                          data-slot="swimlane-diagram-lane-action"
-                          aria-label={`${internalCollapsedLaneIds.has(lane.id) ? "Expand" : "Collapse"} ${getReactNodeAccessibleName(lane.label, lane.id)}`}
-                          className="inline-flex h-7 items-center rounded-sm border bg-background/90 px-2 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            toggleLane(lane, !internalCollapsedLaneIds.has(lane.id));
-                          }}
-                        >
-                          {internalCollapsedLaneIds.has(lane.id) ? "Show" : "Hide"}
-                        </button>
-                      </foreignObject>
-                    ) : null}
-                  </g>
-                ))}
-              </g>
-              <g data-slot="swimlane-diagram-connectors">
-                {connectorRoutes.map(({ connector, connectorIndex, route }) => (
-                  <SwimlaneConnectorShape
-                    key={connector.id}
-                    connector={connector}
-                    steps={stepMap}
-                    obstacles={renderSteps}
-                    markerId={markerId}
-                    connectorIndex={connectorIndex}
-                    route={route}
-                    highlightState={interaction.getEdgeHighlightState(connector.id)}
-                    interactionProps={interaction.getEdgeInteractionProps(connector.id)}
+        <DiagramArrowMarker id={markerId} />
+        {positionedLanes.length && renderSteps.length ? (
+          <>
+            <g data-slot="swimlane-diagram-lanes">
+              {positionedLanes.map((lane) => (
+                <g key={lane.id} data-slot="swimlane-diagram-lane" data-tone={lane.tone ?? "muted"}>
+                  <rect
+                    x={lane.x}
+                    y={lane.y}
+                    width={lane.width}
+                    height={lane.height}
+                    rx={8}
+                    strokeWidth={1.5}
+                    className={defaultSvgToneClasses[lane.tone ?? "muted"]}
                   />
-                ))}
-              </g>
-              <g data-slot="swimlane-diagram-steps">
-                {renderSteps.map((step) => (
-                  <DiagramSvgItemInteraction
-                    key={step.id}
-                    item={step}
-                    slot="swimlane-diagram-step"
-                    selected={selectedStepId === step.id}
-                    focused={effectiveFocusedStepId === step.id}
-                    disabled={Boolean(getStepDisabled?.(step))}
-                    keyboardMode={resolvedKeyboardMode}
-                    actions={
-                      typeof stepActions === "function" ? stepActions(step) : (stepActions ?? [])
-                    }
-                    renderSelection={renderStepSelection}
-                    onSelect={onStepSelect}
-                    onFocus={handleStepFocus}
-                    onKeyDown={handleStepKeyDown}
-                    onActionSelect={onStepActionSelect}
-                    setItemRef={(stepId, element) => {
-                      setStepRef(stepId, element);
-                      interaction.setNodeElement(stepId, element);
-                    }}
-                    highlightState={interaction.getNodeHighlightState(step.id)}
-                    interactionProps={interaction.getNodeInteractionProps(step.id)}
+                  <foreignObject
+                    x={lane.x + 12}
+                    y={lane.y + 12}
+                    width={orientation === "horizontal" ? LANE_HEADER - 24 : lane.width - 24}
+                    height={72}
                   >
-                    <SwimlaneStepShape step={step} />
-                    {step.summary ? (
-                      <foreignObject
-                        x={step.x + step.width - 52}
-                        y={step.y + 8}
-                        width={44}
-                        height={28}
-                      >
-                        <button
-                          type="button"
-                          data-slot="swimlane-diagram-step-action"
-                          aria-label={`Show ${getReactNodeAccessibleName(step.summary.lane.label, step.summary.lane.id)}`}
-                          className="inline-flex h-7 items-center rounded-sm border bg-background/90 px-2 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            toggleLane(step.summary!.lane, false);
-                          }}
-                        >
-                          Show
-                        </button>
-                      </foreignObject>
-                    ) : null}
-                  </DiagramSvgItemInteraction>
-                ))}
-              </g>
-            </>
-          ) : (
-            <text
-              x={bounds.x + bounds.width / 2}
-              y={bounds.y + bounds.height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="fill-muted-foreground text-sm"
-            >
-              {emptyMessage}
-            </text>
-          )}
-        </svg>
-        {interaction.overlay}
-        {canvasSettingsMenu}
-      </div>
-      {caption ? (
-        <figcaption className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground">
-          {caption}
-        </figcaption>
-      ) : null}
-    </figure>
+                    <div className="grid gap-1 text-sm">
+                      <div className="font-medium leading-5">{lane.label}</div>
+                      {lane.description ? (
+                        <div className="text-xs text-muted-foreground">{lane.description}</div>
+                      ) : null}
+                    </div>
+                  </foreignObject>
+                  {onCollapsedLaneIdsChange || collapsedLaneIds || defaultCollapsedLaneIds ? (
+                    <DiagramSvgToggleButton
+                      slot="swimlane-diagram-lane-action"
+                      ariaLabel={`${internalCollapsedLaneIds.has(lane.id) ? "Expand" : "Collapse"} ${getReactNodeAccessibleName(lane.label, lane.id)}`}
+                      x={lane.x + lane.width - 64}
+                      y={lane.y + 12}
+                      width={56}
+                      onToggle={() => toggleLane(lane, !internalCollapsedLaneIds.has(lane.id))}
+                    >
+                      {internalCollapsedLaneIds.has(lane.id) ? "Show" : "Hide"}
+                    </DiagramSvgToggleButton>
+                  ) : null}
+                </g>
+              ))}
+            </g>
+            <g data-slot="swimlane-diagram-connectors">
+              {connectorRoutes.map(({ edge: connector, route }) => (
+                <SwimlaneConnectorShape
+                  key={connector.id}
+                  connector={connector}
+                  markerId={markerId}
+                  route={route}
+                  highlightState={interaction.getEdgeHighlightState(connector.id)}
+                  interactionProps={interaction.getEdgeInteractionProps(connector.id)}
+                />
+              ))}
+            </g>
+            <g data-slot="swimlane-diagram-steps">
+              {renderSteps.map((step) => (
+                <DiagramSvgItemInteraction
+                  key={step.id}
+                  item={step}
+                  slot="swimlane-diagram-step"
+                  selected={selectedStepId === step.id}
+                  focused={focus.effectiveFocusedId === step.id}
+                  disabled={Boolean(getStepDisabled?.(step))}
+                  keyboardMode={resolvedKeyboardMode}
+                  actions={
+                    typeof stepActions === "function" ? stepActions(step) : (stepActions ?? [])
+                  }
+                  renderSelection={renderStepSelection}
+                  onSelect={onStepSelect}
+                  onFocus={focus.handleItemFocus}
+                  onKeyDown={focus.handleItemKeyDown}
+                  onActionSelect={onStepActionSelect}
+                  setItemRef={(stepId, element) => {
+                    focus.setItemElement(stepId, element);
+                    interaction.setNodeElement(stepId, element);
+                  }}
+                  highlightState={interaction.getNodeHighlightState(step.id)}
+                  interactionProps={interaction.getNodeInteractionProps(step.id)}
+                >
+                  <SwimlaneStepShape step={step} />
+                  {step.summary ? (
+                    <DiagramSvgToggleButton
+                      slot="swimlane-diagram-step-action"
+                      ariaLabel={`Show ${getReactNodeAccessibleName(step.summary.lane.label, step.summary.lane.id)}`}
+                      x={step.x + step.width - 52}
+                      y={step.y + 8}
+                      width={44}
+                      onToggle={() => toggleLane(step.summary!.lane, false)}
+                    >
+                      Show
+                    </DiagramSvgToggleButton>
+                  ) : null}
+                </DiagramSvgItemInteraction>
+              ))}
+            </g>
+          </>
+        ) : (
+          <DiagramEmptyText bounds={bounds}>{emptyMessage}</DiagramEmptyText>
+        )}
+      </DiagramCanvas>
+    </DiagramFigure>
   );
 }
 
 function SwimlaneConnectorShape({
   connector,
-  steps,
-  obstacles,
   markerId,
-  connectorIndex,
-  route: providedRoute,
+  route,
   highlightState,
   interactionProps,
 }: {
   connector: SwimlaneDiagramConnector;
-  steps: Map<string, RenderSwimlaneDiagramStep>;
-  obstacles: readonly RenderSwimlaneDiagramStep[];
   markerId: string;
-  connectorIndex: number;
-  route?: ReturnType<typeof getHullRoute>;
+  route: HullRoute;
   highlightState?: "active" | "related" | "dimmed";
   interactionProps?: React.SVGProps<SVGGElement>;
 }) {
-  const source = steps.get(connector.source);
-  const target = steps.get(connector.target);
-
-  if (!source || !target) {
-    return null;
-  }
-
-  const route =
-    providedRoute ??
-    getHullRoute({
-      source,
-      target,
-      edgeIndex: connectorIndex,
-      obstacles,
-      points: connector.points,
-      waypoints: connector.waypoints,
-      selfLoop: source.id === target.id,
-    });
   const points = route.points;
-  const direction = connector.direction ?? "forward";
-  const markerUrl = `url(#${markerId})`;
-  const labelPoint = route.labelPoint ?? points[Math.floor(points.length / 2)] ?? points[0];
+  const labelPoint = getRouteLabelPoint(route);
 
   return (
     <g
@@ -671,8 +453,7 @@ function SwimlaneConnectorShape({
         fill="none"
         strokeWidth={2}
         className={defaultEdgeToneClasses[connectorTone[connector.kind ?? "default"]]}
-        markerStart={direction === "backward" || direction === "both" ? markerUrl : undefined}
-        markerEnd={direction === "forward" || direction === "both" ? markerUrl : undefined}
+        {...getArrowMarkerProps(connector.direction, markerId)}
       />
       {connector.label && labelPoint ? (
         <foreignObject

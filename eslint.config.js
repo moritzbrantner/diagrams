@@ -121,12 +121,7 @@ export default tseslint.config(
   {
     // Legacy diagram renderers still mix SVG/DOM calculations with broad data shapes.
     // Keep these scoped while the files are split and typed more narrowly.
-    files: [
-      "src/components/gantt-chart.tsx",
-      "src/components/org-chart.tsx",
-      "src/components/process-map.tsx",
-      "src/components/relationship-map.tsx",
-    ],
+    files: ["src/components/org-chart.tsx"],
     rules: {
       "@typescript-eslint/no-base-to-string": "off",
       "@typescript-eslint/no-unnecessary-type-assertion": "off",
@@ -143,12 +138,7 @@ export default tseslint.config(
   {
     // Hook cleanup debt: these files rely on memoized diagram state assembled from
     // mutable DOM refs and large option objects. Remove entries one component at a time.
-    files: [
-      "src/components/gantt-chart.tsx",
-      "src/components/org-chart.tsx",
-      "src/components/process-map.tsx",
-      "src/components/relationship-map.tsx",
-    ],
+    files: ["src/components/org-chart.tsx"],
     rules: {
       "react-hooks/exhaustive-deps": "off",
       "react-hooks/immutability": "off",

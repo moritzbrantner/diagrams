@@ -3,16 +3,18 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramCanvas, DiagramEmptyText } from "./diagram-canvas-frame";
+import { DiagramActionButton } from "./diagram-item-buttons";
 import {
   clampFiniteNumber,
   defaultEdgeToneClasses,
   defaultToneClasses,
   getDiagramCanvasStyle,
   getReactNodeAccessibleName,
-  isActivationKey,
   type DiagramTone,
   useDiagramCanvasInteractions,
 } from "./diagram-utils";
+import { stepThroughItems, useDiagramItemFocus } from "./use-diagram-item-focus";
 
 export type TimelineDiagramDate = Date | string | number;
 export type TimelineDiagramItemKind = "milestone" | "event" | "deadline" | "release";
@@ -72,6 +74,11 @@ const TIMELINE_WIDTH = 760;
 const TIMELINE_HEIGHT = 220;
 const TIMELINE_PADDING = 56;
 
+const getAdjacentItem = stepThroughItems({
+  next: ["ArrowRight", "ArrowDown"],
+  previous: ["ArrowLeft", "ArrowUp"],
+});
+
 function TimelineDiagram({
   items,
   orientation = "horizontal",
@@ -130,98 +137,26 @@ function TimelineDiagram({
       }));
   }, [endDate, items, startDate, visibleRange]);
   const resolvedKeyboardMode = keyboardMode ?? (onItemSelect || itemActions ? "nodes" : "none");
-  const itemRefs = React.useRef(new Map<string, HTMLElement | SVGGElement>());
-  const [internalFocusedItemId, setInternalFocusedItemId] = React.useState<string | null>(
-    () => defaultFocusedItemId ?? null,
-  );
-  const enabledItems = React.useMemo(
-    () => datedItems.filter((item) => !getItemDisabled?.(item)),
-    [datedItems, getItemDisabled],
-  );
-  const effectiveFocusedItemId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledItems.find(
-          (item) =>
-            item.id === (focusedItemId !== undefined ? focusedItemId : internalFocusedItemId),
-        )?.id ??
-        enabledItems[0]?.id ??
-        null)
-      : null;
-  const focusItemById = React.useCallback(
-    (itemId: string | null) => {
-      const nextItem = itemId ? (datedItems.find((item) => item.id === itemId) ?? null) : null;
-
-      if (focusedItemId === undefined) {
-        setInternalFocusedItemId(itemId);
-      }
-
-      onFocusedItemIdChange?.(nextItem);
-
-      if (itemId) {
-        queueMicrotask(() => itemRefs.current.get(itemId)?.focus());
-      }
-    },
-    [datedItems, focusedItemId, onFocusedItemIdChange],
-  );
-  const handleItemKeyDown = React.useCallback(
-    (event: React.KeyboardEvent, item: PositionedTimelineItem) => {
-      if (resolvedKeyboardMode === "none" || getItemDisabled?.(item)) {
-        return;
-      }
-
-      if (isActivationKey(event)) {
-        event.preventDefault();
-        onItemSelect?.(item);
-        return;
-      }
-
-      if (event.key === "Escape") {
-        if (selectedItemId != null && onItemDeselect) {
-          event.preventDefault();
-          onItemDeselect();
-        }
-        return;
-      }
-
-      if (
-        event.key !== "ArrowRight" &&
-        event.key !== "ArrowDown" &&
-        event.key !== "ArrowLeft" &&
-        event.key !== "ArrowUp"
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      const index = enabledItems.findIndex((enabledItem) => enabledItem.id === item.id);
-      const next =
-        event.key === "ArrowRight" || event.key === "ArrowDown"
-          ? enabledItems[Math.min(enabledItems.length - 1, index + 1)]
-          : enabledItems[Math.max(0, index - 1)];
-      focusItemById(next?.id ?? null);
-    },
-    [
-      enabledItems,
-      focusItemById,
-      getItemDisabled,
-      onItemDeselect,
-      onItemSelect,
-      resolvedKeyboardMode,
-      selectedItemId,
-    ],
-  );
+  const focus = useDiagramItemFocus({
+    items: datedItems,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedItemId,
+    defaultFocusedId: defaultFocusedItemId,
+    selectedId: selectedItemId,
+    isItemDisabled: getItemDisabled,
+    reportDisabledFocus: true,
+    getNextItem: getAdjacentItem,
+    onFocusedItemChange: onFocusedItemIdChange,
+    onSelect: onItemSelect,
+    onDeselect: onItemDeselect,
+  });
   const bounds = { x: 0, y: 0, width: TIMELINE_WIDTH, height: TIMELINE_HEIGHT };
   const canvasStyle = getDiagramCanvasStyle(bounds, {
     minHeight: 224,
     minWidth: 640,
     padding: 0,
   });
-  const {
-    overlay: interactionOverlay,
-    setScrollAreaElement: setInteractionScrollAreaElement,
-    svgProps: interactionSvgProps,
-    viewBox: interactionViewBox,
-  } = useDiagramCanvasInteractions({
+  const interaction = useDiagramCanvasInteractions({
     interactiveFeatures: { viewport: true },
     contentBounds: bounds,
     nodes: datedItems.map((item) => ({
@@ -250,7 +185,7 @@ function TimelineDiagram({
                 item={item}
                 groupBy={groupBy}
                 selected={selectedItemId === item.id}
-                focused={effectiveFocusedItemId === item.id}
+                focused={focus.effectiveFocusedId === item.id}
                 disabled={Boolean(getItemDisabled?.(item))}
                 keyboardMode={resolvedKeyboardMode}
                 actions={
@@ -258,20 +193,9 @@ function TimelineDiagram({
                 }
                 onItemSelect={onItemSelect}
                 onItemActionSelect={onItemActionSelect}
-                onItemFocus={(nextItem) => {
-                  if (focusedItemId === undefined) {
-                    setInternalFocusedItemId(nextItem.id);
-                  }
-                  onFocusedItemIdChange?.(nextItem);
-                }}
-                onItemKeyDown={handleItemKeyDown}
-                setItemRef={(itemId, element) => {
-                  if (element) {
-                    itemRefs.current.set(itemId, element);
-                  } else {
-                    itemRefs.current.delete(itemId);
-                  }
-                }}
+                onItemFocus={focus.handleItemFocus}
+                onItemKeyDown={focus.handleItemKeyDown}
+                setItemRef={focus.setItemElement}
               />
             ))
           ) : (
@@ -279,186 +203,47 @@ function TimelineDiagram({
           )}
         </div>
       ) : (
-        <div
-          ref={setInteractionScrollAreaElement}
-          data-slot="timeline-diagram-scroll-area"
-          role="region"
-          aria-label={`${ariaLabel} scroll area`}
-          className="relative overflow-auto"
+        <DiagramCanvas
+          diagram="timeline-diagram"
+          ariaLabel={ariaLabel}
+          interactive={Boolean(onItemSelect || itemActions)}
+          canvasStyle={canvasStyle}
+          svgClassName="block min-h-56 w-full min-w-160"
+          interaction={interaction}
         >
-          <button type="button" className="sr-only">
-            Focus timeline diagram scroll area
-          </button>
-          <svg
-            data-slot="timeline-diagram-svg"
-            role={onItemSelect || itemActions ? "group" : "img"}
-            aria-label={ariaLabel}
-            viewBox={interactionViewBox}
-            style={canvasStyle}
-            className="block min-h-56 w-full min-w-160"
-            {...interactionSvgProps}
-          >
-            <line
-              data-slot="timeline-diagram-axis"
-              x1={TIMELINE_PADDING}
-              x2={TIMELINE_WIDTH - TIMELINE_PADDING}
-              y1={112}
-              y2={112}
-              strokeWidth={2}
-              className={defaultEdgeToneClasses.muted}
-            />
-            {datedItems.length ? (
-              datedItems.map((item) => (
-                <g
-                  key={item.id}
-                  data-slot="timeline-diagram-marker"
-                  data-kind={item.kind ?? "event"}
-                  data-group={getTimelineGroup(item.timestamp, groupBy)}
-                  data-selected={selectedItemId === item.id ? "true" : undefined}
-                  data-focused={effectiveFocusedItemId === item.id ? "true" : undefined}
-                  data-disabled={getItemDisabled?.(item) ? "true" : undefined}
-                  role={
-                    onItemSelect
-                      ? (typeof itemActions === "function"
-                          ? itemActions(item)
-                          : (itemActions ?? [])
-                        ).length
-                        ? "group"
-                        : "button"
-                      : undefined
-                  }
-                  aria-label={
-                    onItemSelect ? getReactNodeAccessibleName(item.label, item.id) : undefined
-                  }
-                  aria-pressed={
-                    onItemSelect &&
-                    !(typeof itemActions === "function" ? itemActions(item) : (itemActions ?? []))
-                      .length
-                      ? selectedItemId === item.id
-                      : undefined
-                  }
-                  tabIndex={
-                    resolvedKeyboardMode === "nodes" &&
-                    effectiveFocusedItemId === item.id &&
-                    !getItemDisabled?.(item)
-                      ? 0
-                      : -1
-                  }
-                  className={cn(
-                    "outline-none",
-                    onItemSelect && "cursor-pointer",
-                    getItemDisabled?.(item) && "opacity-60",
-                  )}
-                  onClick={
-                    onItemSelect && !getItemDisabled?.(item) ? () => onItemSelect(item) : undefined
-                  }
-                  onFocus={() => {
-                    if (focusedItemId === undefined) {
-                      setInternalFocusedItemId(item.id);
-                    }
-                    onFocusedItemIdChange?.(item);
-                  }}
-                  onKeyDown={(event) => handleItemKeyDown(event, item)}
-                  ref={(element) => {
-                    if (element) {
-                      itemRefs.current.set(item.id, element);
-                    } else {
-                      itemRefs.current.delete(item.id);
-                    }
-                  }}
-                >
-                  {selectedItemId === item.id || effectiveFocusedItemId === item.id ? (
-                    <rect
-                      x={item.x - 90}
-                      y={item.y - 54}
-                      width={180}
-                      height={104}
-                      rx={10}
-                      className={cn(
-                        "fill-transparent stroke-2",
-                        selectedItemId === item.id ? "stroke-primary" : "stroke-ring",
-                      )}
-                    />
-                  ) : null}
-                  <line
-                    x1={item.x}
-                    x2={item.x}
-                    y1={112}
-                    y2={item.y}
-                    strokeWidth={1.5}
-                    className={defaultEdgeToneClasses[item.tone ?? "default"]}
-                  />
-                  <circle
-                    cx={item.x}
-                    cy={112}
-                    r={6}
-                    className={cn(
-                      "stroke-2",
-                      item.tone === "danger"
-                        ? "fill-destructive stroke-destructive"
-                        : "fill-background stroke-primary",
-                    )}
-                  />
-                  <foreignObject x={item.x - 82} y={item.y - 48} width={164} height={92}>
-                    <div
-                      data-slot="timeline-diagram-item"
-                      data-tone={item.tone ?? "default"}
-                      className={cn(
-                        "grid max-h-[88px] gap-1 overflow-hidden rounded-md border p-2 text-xs",
-                        defaultToneClasses[item.tone ?? "default"],
-                      )}
-                    >
-                      <div className="font-medium leading-4">{item.label}</div>
-                      <div className="text-muted-foreground">{formatDate(item.timestamp)}</div>
-                      {item.meta ? <div className="text-muted-foreground">{item.meta}</div> : null}
-                    </div>
-                  </foreignObject>
-                  {(typeof itemActions === "function" ? itemActions(item) : (itemActions ?? []))
-                    .length ? (
-                    <foreignObject x={item.x + 86} y={item.y - 42} width={96} height={28}>
-                      <div className="flex gap-1">
-                        {(typeof itemActions === "function"
-                          ? itemActions(item)
-                          : (itemActions ?? [])
-                        ).map((action) => (
-                          <button
-                            key={action.id}
-                            type="button"
-                            data-slot="timeline-diagram-item-action"
-                            aria-label={getReactNodeAccessibleName(action.label, action.id)}
-                            disabled={action.disabled}
-                            className={cn(
-                              "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
-                              action.destructive && "text-destructive",
-                            )}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              action.onSelect?.(item);
-                              onItemActionSelect?.(action, item);
-                            }}
-                          >
-                            {action.icon ?? action.label}
-                          </button>
-                        ))}
-                      </div>
-                    </foreignObject>
-                  ) : null}
-                </g>
-              ))
-            ) : (
-              <text
-                x={TIMELINE_WIDTH / 2}
-                y={TIMELINE_HEIGHT / 2}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className="fill-muted-foreground text-sm"
-              >
-                {emptyMessage}
-              </text>
-            )}
-          </svg>
-          {interactionOverlay}
-        </div>
+          <line
+            data-slot="timeline-diagram-axis"
+            x1={TIMELINE_PADDING}
+            x2={TIMELINE_WIDTH - TIMELINE_PADDING}
+            y1={112}
+            y2={112}
+            strokeWidth={2}
+            className={defaultEdgeToneClasses.muted}
+          />
+          {datedItems.length ? (
+            datedItems.map((item) => (
+              <TimelineHorizontalItem
+                key={item.id}
+                item={item}
+                groupBy={groupBy}
+                selected={selectedItemId === item.id}
+                focused={focus.effectiveFocusedId === item.id}
+                disabled={Boolean(getItemDisabled?.(item))}
+                keyboardMode={resolvedKeyboardMode}
+                actions={
+                  typeof itemActions === "function" ? itemActions(item) : (itemActions ?? [])
+                }
+                onItemSelect={onItemSelect}
+                onItemActionSelect={onItemActionSelect}
+                onItemFocus={focus.handleItemFocus}
+                onItemKeyDown={focus.handleItemKeyDown}
+                setItemRef={focus.setItemElement}
+              />
+            ))
+          ) : (
+            <DiagramEmptyText bounds={bounds}>{emptyMessage}</DiagramEmptyText>
+          )}
+        </DiagramCanvas>
       )}
       {caption ? (
         <figcaption className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground">
@@ -466,6 +251,117 @@ function TimelineDiagram({
         </figcaption>
       ) : null}
     </figure>
+  );
+}
+
+type TimelineItemProps = {
+  item: PositionedTimelineItem;
+  groupBy: NonNullable<TimelineDiagramProps["groupBy"]>;
+  selected: boolean;
+  focused: boolean;
+  disabled: boolean;
+  keyboardMode: "nodes" | "none";
+  actions: readonly TimelineDiagramItemAction[];
+  onItemSelect?: TimelineDiagramProps["onItemSelect"];
+  onItemActionSelect?: TimelineDiagramProps["onItemActionSelect"];
+  onItemFocus: (item: PositionedTimelineItem) => void;
+  onItemKeyDown: (event: React.KeyboardEvent, item: PositionedTimelineItem) => void;
+  setItemRef: (itemId: string, element: HTMLElement | SVGGElement | null) => void;
+};
+
+function TimelineHorizontalItem({
+  item,
+  groupBy,
+  selected,
+  focused,
+  disabled,
+  keyboardMode,
+  actions,
+  onItemSelect,
+  onItemActionSelect,
+  onItemFocus,
+  onItemKeyDown,
+  setItemRef,
+}: TimelineItemProps) {
+  return (
+    <g
+      data-slot="timeline-diagram-marker"
+      data-kind={item.kind ?? "event"}
+      data-group={getTimelineGroup(item.timestamp, groupBy)}
+      data-selected={selected ? "true" : undefined}
+      data-focused={focused ? "true" : undefined}
+      data-disabled={disabled ? "true" : undefined}
+      role={onItemSelect ? (actions.length ? "group" : "button") : undefined}
+      aria-label={onItemSelect ? getReactNodeAccessibleName(item.label, item.id) : undefined}
+      aria-pressed={onItemSelect && !actions.length ? selected : undefined}
+      tabIndex={keyboardMode === "nodes" && focused && !disabled ? 0 : -1}
+      className={cn("outline-none", onItemSelect && "cursor-pointer", disabled && "opacity-60")}
+      onClick={onItemSelect && !disabled ? () => onItemSelect(item) : undefined}
+      onFocus={() => onItemFocus(item)}
+      onKeyDown={(event) => onItemKeyDown(event, item)}
+      ref={(element) => setItemRef(item.id, element)}
+    >
+      {selected || focused ? (
+        <rect
+          x={item.x - 90}
+          y={item.y - 54}
+          width={180}
+          height={104}
+          rx={10}
+          className={cn("fill-transparent stroke-2", selected ? "stroke-primary" : "stroke-ring")}
+        />
+      ) : null}
+      <line
+        x1={item.x}
+        x2={item.x}
+        y1={112}
+        y2={item.y}
+        strokeWidth={1.5}
+        className={defaultEdgeToneClasses[item.tone ?? "default"]}
+      />
+      <circle
+        cx={item.x}
+        cy={112}
+        r={6}
+        className={cn(
+          "stroke-2",
+          item.tone === "danger"
+            ? "fill-destructive stroke-destructive"
+            : "fill-background stroke-primary",
+        )}
+      />
+      <foreignObject x={item.x - 82} y={item.y - 48} width={164} height={92}>
+        <div
+          data-slot="timeline-diagram-item"
+          data-tone={item.tone ?? "default"}
+          className={cn(
+            "grid max-h-[88px] gap-1 overflow-hidden rounded-md border p-2 text-xs",
+            defaultToneClasses[item.tone ?? "default"],
+          )}
+        >
+          <div className="font-medium leading-4">{item.label}</div>
+          <div className="text-muted-foreground">{formatDate(item.timestamp)}</div>
+          {item.meta ? <div className="text-muted-foreground">{item.meta}</div> : null}
+        </div>
+      </foreignObject>
+      {actions.length ? (
+        <foreignObject x={item.x + 86} y={item.y - 42} width={96} height={28}>
+          <div className="flex gap-1">
+            {actions.map((action) => (
+              <DiagramActionButton
+                key={action.id}
+                data-slot="timeline-diagram-item-action"
+                action={action}
+                onAction={() => {
+                  action.onSelect?.(item);
+                  onItemActionSelect?.(action, item);
+                }}
+              />
+            ))}
+          </div>
+        </foreignObject>
+      ) : null}
+    </g>
   );
 }
 
@@ -482,20 +378,7 @@ function TimelineVerticalItem({
   onItemFocus,
   onItemKeyDown,
   setItemRef,
-}: {
-  item: PositionedTimelineItem;
-  groupBy: NonNullable<TimelineDiagramProps["groupBy"]>;
-  selected: boolean;
-  focused: boolean;
-  disabled: boolean;
-  keyboardMode: "nodes" | "none";
-  actions: readonly TimelineDiagramItemAction[];
-  onItemSelect?: TimelineDiagramProps["onItemSelect"];
-  onItemActionSelect?: TimelineDiagramProps["onItemActionSelect"];
-  onItemFocus: (item: PositionedTimelineItem) => void;
-  onItemKeyDown: (event: React.KeyboardEvent, item: PositionedTimelineItem) => void;
-  setItemRef: (itemId: string, element: HTMLElement | SVGGElement | null) => void;
-}) {
+}: TimelineItemProps) {
   return (
     <div
       role={onItemSelect && !actions.length ? "button" : "listitem"}
@@ -536,24 +419,15 @@ function TimelineVerticalItem({
       {actions.length ? (
         <div className="flex gap-1">
           {actions.map((action) => (
-            <button
+            <DiagramActionButton
               key={action.id}
-              type="button"
               data-slot="timeline-diagram-item-action"
-              aria-label={getReactNodeAccessibleName(action.label, action.id)}
-              disabled={action.disabled}
-              className={cn(
-                "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
-                action.destructive && "text-destructive",
-              )}
-              onClick={(event) => {
-                event.stopPropagation();
+              action={action}
+              onAction={() => {
                 action.onSelect?.(item);
                 onItemActionSelect?.(action, item);
               }}
-            >
-              {action.icon ?? action.label}
-            </button>
+            />
           ))}
         </div>
       ) : null}
