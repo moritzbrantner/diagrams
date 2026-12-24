@@ -1,49 +1,79 @@
-# Repository agent guidance
+# Repository guidance
 
-This repository follows the shared `coding-agent-conventions` stack.
+`@moritzbrantner/diagrams` is a React 19 library of structural diagrams (graphs, trees, timelines,
+UML) with a small Rust core. Consumers install it as a commit-pinned git dependency. It follows the
+shared conventions in `coding-agent-conventions`; the rules below are specific to this repository
+and win where they differ. How to contribute and release is in `CONTRIBUTING.md`.
 
-Apply, in order of specificity:
+## Where things go
 
-1. Repository-local rules in this file.
-2. TypeScript and React conventions from `coding-agent-conventions`.
-3. Interface-design, testing, benchmarking, dependency, and repository conventions.
-4. Next.js conventions only when changing a Next.js consumer/example; this package itself is framework-agnostic.
+- `src/<name>.ts` is a public entry point and matches an entry in `exports` of `package.json`. For a
+  diagram it only re-exports the component; the parts without React (`layout.ts`, `view-state.ts`,
+  `structured-data.ts`, the type files) live there directly. Tests sit beside the entry point as
+  `src/<name>.test.ts(x)`; `src/components.test.tsx` holds tests that render several diagrams.
+- `src/components/<name>.tsx` is one diagram. When it outgrows one file, its parts move into
+  `src/components/<name>/` by responsibility (types, layout, shapes, hooks), as in
+  `dependency-graph/` and `uml-diagram/`.
+- Code that several diagrams need exists once in `src/components/`:
+  - `diagram-canvas-frame.tsx`: figure, caption, scroll area, SVG and empty message
+  - `use-diagram-item-focus.ts`: roving keyboard focus, selection and Escape
+  - `diagram-svg-interaction.tsx`: a selectable SVG item with its highlight and actions
+  - `diagram-item-buttons.tsx`, `diagram-arrow-marker.tsx`, `diagram-edge-routes.ts`: buttons, arrow
+    heads, and routing of all edges
+  - `diagram-utils.tsx`: canvas hooks (viewport, search, highlighting, edge inspector), geometry,
+    routing and tone classes
+- `src/core.ts` is the server-safe surface: types, view state, structured data and the layout
+  contract. Nothing it reaches may import React, the DOM or a component.
+- `src/react.ts` is the interactive surface. The root entry point remains for compatibility.
+- Repeated tool settings have one owner: `scripts/local-servers.ts` for the test servers,
+  `scripts/package-aliases.ts` for resolving entry points to source, `examples/src/diagram-pages.ts`
+  for the list of example pages.
 
-## Repository boundaries
+## Layout and routing
 
-- `crates/diagrams-core` owns renderer-independent validation, deterministic layout, routing, spatial bounds, viewport culling, and other performance-sensitive diagram computation.
-- `crates/diagrams-wasm` is transport only. Keep semantic decisions in `diagrams-core`; the WASM crate translates values between JavaScript and Rust.
-- `src/core.ts` is the server-safe TypeScript model/state surface. It must not import React, React DOM, browser globals, or interactive components.
-- `src/react.ts` is the explicit interactive React surface. React owns rendering, accessibility, pointer/keyboard input, controlled state, and browser integration; it must not become a competing layout engine.
-- Keep the root entry point for compatibility, but new consumers that need server/client separation should prefer `/core` and `/react`.
-- This repository owns authored structural diagrams, graph interaction, routing, and diagram-specific geometry.
-- Do not add `viz-engine`, `charts`, or another visualization meta-layer as an implementation dependency.
-- New renderer-independent geometry should be implemented once in `diagrams-core` and exposed through the thin runtime boundary. Avoid TypeScript/Rust forks of the same layout or routing semantics.
-- Explicit author coordinates and waypoints remain valid compatibility inputs; acceleration must not silently overwrite authored geometry.
-- A boundary does not justify copying by itself. Prefer stable references, compact descriptors, retained prepared state, and shared immutable inputs; materialize a full independent copy only when lifetime, ownership, isolation, persistence, or an explicit snapshot requires one.
+There are two implementations, and they give different results:
 
-## Interaction and accessibility
+- Every diagram positions its items and routes its edges in TypeScript (`getHullRoute` avoids
+  obstacles). This is what consumers see by default.
+- `crates/diagrams-core` computes a grouped layout with orthogonal routes, and viewport visibility.
+  Only `architecture-diagram-rust.tsx` uses its layout: when the WASM runtime is installed and no
+  node or boundary has coordinates. Otherwise it renders the TypeScript layout. No component uses
+  the visibility query.
 
-- Keep durable diagram state controlled and serializable; routing and URL ownership stay in consuming applications.
-- Treat `DiagramViewState` as the durable interaction boundary. Express mutations as small `DiagramViewDelta` values and make applying an already-satisfied delta a no-op.
-- Pointer hover, keyboard focus preview, tooltip placement, drag state, and other high-frequency presentation state are ephemeral renderer state. They must not silently mutate durable view state or URL state.
-- Persist highlighting or edge inspection only from a semantic action such as pin/select/open-details, not from pointer enter/leave or focus/blur.
-- Interactive diagrams must preserve equivalent keyboard and touch workflows.
-- Dimming and emphasis must preserve readable text contrast. Prefer changing structural strokes/fills/rings over applying opacity to a group that contains text.
-- When a diagram carries information, expose an equivalent structured node/edge representation suitable for lists, tables, or other semantic views.
-- Performance work must preserve semantic and accessible alternatives rather than making the canvas the sole source of truth.
+Do not add a third implementation. Put new layout computation that is independent of rendering into
+`diagrams-core`. `crates/diagrams-wasm` only translates values. Coordinates, points and waypoints
+that the author supplies always win over computed ones.
 
-## Performance and evidence
+## Interaction
 
-- Exercise the Rust core against representative graphs with at least hundreds of nodes and edges before changing core algorithms.
-- Keep viewport culling and other large-data optimizations deterministic and idempotent.
-- Build adjacency/search/spatial indexes once per stable input set and reuse them across hover, focus, selection, and traversal. Do not rescan all edges for every BFS step or recreate equivalent graph metadata on every interaction.
-- Keep high-frequency browser-only preview work local to React when crossing the WASM boundary would add transport/materialization cost without moving authoritative computation.
-- Prefer small deltas for pan/zoom/search changes over repeated full-state snapshots. Create full snapshots only for explicit persistence/share/save boundaries.
-- Add executable evidence for visual-layout fixes: geometry tests in Rust plus browser/example coverage for the adapter that consumes the geometry.
+- `DiagramViewState` holds what is worth saving or sharing. Change it with a `DiagramViewDelta`;
+  applying a delta that is already satisfied changes nothing.
+- Hover, focus preview, tooltips and dragging stay in the component. Only a deliberate action, such
+  as selecting, pinning or opening details, may change the view state.
+- URLs and routing belong to the consuming application.
+- Emphasis changes strokes, fills and rings. Do not lower the opacity of a group that contains text.
+- A diagram that carries information also has a structured form, see `src/structured-data.ts`.
 
-## Work style
+## Easy to break
 
-- Colocate focused tests with the smallest production scope they cover when touching existing broad tests.
-- Add executable evidence for behavior changes.
-- Reuse `@moritzbrantner/ui` primitives for generic UI rather than creating local replacements.
+- Markup, `data-slot` values, class names and accessible names are used by consumers and by the
+  visual baselines. Compare the rendered output when you change shared code.
+- Tailwind finds classes by scanning source text, so write complete class names, not names built
+  from variables.
+- Large graphs: build maps and search indexes once per input and reuse them. Hover, focus and
+  selection must not add another pass over all nodes or edges.
+- Do not depend on `charts`, `viz-engine` or another visualization package. Generic controls come
+  from `@moritzbrantner/ui`.
+
+## Checks
+
+| Change              | Run before pushing                                                    |
+| ------------------- | --------------------------------------------------------------------- |
+| Anything            | `bun run format`, `bun run lint`, `bun run check-types`               |
+| A component         | `bunx vitest run src/<name>`                                          |
+| Exports or types    | `bun run api:check`, `bun run docs:check`                             |
+| Rust                | `bun run verify:rust`; `bun run bench:rust` when an algorithm changes |
+| Examples or stories | `bun run dev`, `bun run storybook`                                    |
+
+CI runs everything, including the browser, visual and page-quality suites. A pull request needs the
+`merge-ready` check and an up-to-date branch. A change that consumers can notice needs a changeset.
