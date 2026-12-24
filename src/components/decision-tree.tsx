@@ -3,16 +3,17 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
+import { getRouteLabelPoint } from "./diagram-edge-routes";
+import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
   clampFiniteNumber,
-  diagramCanvasLabelVisibilityClass,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
   type DiagramItemAction,
   defaultEdgeToneClasses,
   defaultToneClasses,
   getHullRoute,
-  getNearestDiagramItem,
   getReactNodeAccessibleName,
   getSpatialBounds,
   isActivationKey,
@@ -21,8 +22,11 @@ import {
   useDiagramCanvasSettings,
   useControlledSetState,
   type DiagramInteractiveProps,
+  type HullRoute,
   type DiagramTone,
 } from "./diagram-utils";
+import { getNearestItemForKey, useDiagramItemFocus } from "./use-diagram-item-focus";
+import { withToggledId } from "./with-toggled-id";
 
 export type DecisionTreeNodeKind = "decision" | "outcome" | "action";
 
@@ -161,11 +165,7 @@ function DecisionTree({
   className,
   ...props
 }: DecisionTreeProps) {
-  const {
-    menu: canvasSettingsMenu,
-    setScrollAreaElement: setCanvasSettingsScrollAreaElement,
-    svgProps: canvasSettingsSvgProps,
-  } = useDiagramCanvasSettings();
+  const canvasSettings = useDiagramCanvasSettings();
   const { flatNodes: allFlatNodes, flatEdges: allFlatEdges } = React.useMemo(
     () => (root ? flattenRoot(root) : { flatNodes: [...nodes], flatEdges: [...edges] }),
     [edges, nodes, root],
@@ -192,141 +192,44 @@ function DecisionTree({
   );
   const resolvedKeyboardMode =
     keyboardMode ?? (onNodeSelect || nodeActions || onExpandedNodeIdsChange ? "tree" : "none");
-  const nodeRefs = React.useRef(new Map<string, SVGGElement>());
-  const [internalFocusedNodeId, setInternalFocusedNodeId] = React.useState<string | null>(
-    () => defaultFocusedNodeId ?? null,
-  );
-  const enabledNodes = React.useMemo(
-    () => positionedNodes.filter((node) => !getNodeDisabled?.(node)),
-    [getNodeDisabled, positionedNodes],
-  );
-  const requestedFocusedNodeId =
-    focusedNodeId !== undefined ? focusedNodeId : internalFocusedNodeId;
-  const effectiveFocusedNodeId =
-    resolvedKeyboardMode !== "none"
-      ? (enabledNodes.find((node) => node.id === requestedFocusedNodeId)?.id ??
-        enabledNodes[0]?.id ??
-        null)
-      : null;
-  const setNodeRef = React.useCallback((nodeId: string, element: SVGGElement | null) => {
-    if (element) {
-      nodeRefs.current.set(nodeId, element);
-    } else {
-      nodeRefs.current.delete(nodeId);
-    }
-  }, []);
-  const focusNodeById = React.useCallback(
-    (nodeId: string | null) => {
-      const nextNode = nodeId ? (nodeMap.get(nodeId) ?? null) : null;
+  const focus = useDiagramItemFocus({
+    items: positionedNodes,
+    enabled: resolvedKeyboardMode !== "none",
+    focusedId: focusedNodeId,
+    defaultFocusedId: defaultFocusedNodeId,
+    selectedId: selectedNodeId,
+    isItemDisabled: getNodeDisabled,
+    getNextItem: (node, key, enabledNodes) => {
+      if (resolvedKeyboardMode === "tree") {
+        const childEdge = validEdges.find((edge) => edge.source === node.id);
+        const parentEdge = validEdges.find((edge) => edge.target === node.id);
 
-      if (focusedNodeId === undefined) {
-        setInternalFocusedNodeId(nodeId);
+        if (key === "ArrowRight" && childEdge) {
+          return nodeMap.get(childEdge.target);
+        }
+
+        if (key === "ArrowLeft" && parentEdge) {
+          return nodeMap.get(parentEdge.source);
+        }
       }
 
-      onFocusedNodeIdChange?.(nextNode);
-
-      if (nodeId) {
-        queueMicrotask(() => nodeRefs.current.get(nodeId)?.focus());
-      }
+      return getNearestItemForKey(node, key, enabledNodes);
     },
-    [focusedNodeId, nodeMap, onFocusedNodeIdChange],
-  );
+    onFocusedItemChange: onFocusedNodeIdChange,
+    onSelect: onNodeSelect,
+    onDeselect: onNodeDeselect,
+  });
   const toggleExpanded = React.useCallback(
     (node: PositionedDecisionTreeNode, expanded: boolean) => {
-      const nextNodeIds = expanded
-        ? Array.from(new Set([...internalExpandedNodeIds, node.id]))
-        : Array.from(internalExpandedNodeIds).filter((id) => id !== node.id);
+      const nextNodeIds = withToggledId(internalExpandedNodeIds, node.id, expanded);
 
       setInternalExpandedNodeIds(nextNodeIds);
       onExpandedNodeIdsChange?.(nextNodeIds, node, expanded);
     },
     [internalExpandedNodeIds, onExpandedNodeIdsChange, setInternalExpandedNodeIds],
   );
-  const handleNodeFocus = React.useCallback(
-    (node: PositionedDecisionTreeNode) => {
-      if (getNodeDisabled?.(node)) {
-        return;
-      }
-
-      if (focusedNodeId === undefined) {
-        setInternalFocusedNodeId(node.id);
-      }
-
-      onFocusedNodeIdChange?.(node);
-    },
-    [focusedNodeId, getNodeDisabled, onFocusedNodeIdChange],
-  );
-  const handleNodeKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<SVGGElement>, node: PositionedDecisionTreeNode) => {
-      if (resolvedKeyboardMode === "none" || getNodeDisabled?.(node)) {
-        return;
-      }
-
-      if (isActivationKey(event)) {
-        event.preventDefault();
-        onNodeSelect?.(node);
-        return;
-      }
-
-      if (event.key === "Escape") {
-        if (selectedNodeId != null && onNodeDeselect) {
-          event.preventDefault();
-          onNodeDeselect();
-        }
-        return;
-      }
-
-      if (resolvedKeyboardMode === "tree") {
-        const childEdge = validEdges.find((edge) => edge.source === node.id);
-        const parentEdge = validEdges.find((edge) => edge.target === node.id);
-
-        if (event.key === "ArrowRight" && childEdge) {
-          event.preventDefault();
-          focusNodeById(childEdge.target);
-          return;
-        }
-
-        if (event.key === "ArrowLeft" && parentEdge) {
-          event.preventDefault();
-          focusNodeById(parentEdge.source);
-          return;
-        }
-      }
-
-      if (
-        event.key !== "ArrowRight" &&
-        event.key !== "ArrowLeft" &&
-        event.key !== "ArrowDown" &&
-        event.key !== "ArrowUp"
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      const nextNode = getNearestDiagramItem(
-        node,
-        enabledNodes.filter((item) => item.id !== node.id),
-        event.key,
-      );
-
-      if (nextNode) {
-        focusNodeById(nextNode.id);
-      }
-    },
-    [
-      enabledNodes,
-      focusNodeById,
-      getNodeDisabled,
-      onNodeDeselect,
-      onNodeSelect,
-      resolvedKeyboardMode,
-      selectedNodeId,
-      validEdges,
-    ],
-  );
   const edgeRoutes = validEdges.map((edge, index) => ({
     edge,
-    edgeIndex: index,
     route: getHullRoute({
       source: nodeMap.get(edge.source)!,
       target: nodeMap.get(edge.target)!,
@@ -358,8 +261,7 @@ function DecisionTree({
       label: edge.label,
       kind: edge.tone,
       direction: "forward",
-      labelPoint:
-        route.labelPoint ?? route.points[Math.floor(route.points.length / 2)] ?? route.points[0],
+      labelPoint: getRouteLabelPoint(route),
     })),
     viewport,
     defaultViewport,
@@ -379,173 +281,107 @@ function DecisionTree({
     renderEdgeInspector,
     padding,
   });
-  const setScrollAreaElement = React.useCallback(
-    (element: HTMLDivElement | null) => {
-      setCanvasSettingsScrollAreaElement(element);
-      interaction.setScrollAreaElement(element);
-    },
-    [interaction, setCanvasSettingsScrollAreaElement],
-  );
 
   return (
-    <figure
-      data-slot="decision-tree"
+    <DiagramFigure
+      diagram="decision-tree"
       data-layout={layout}
-      className={cn(
-        "grid min-w-0 gap-2 overflow-hidden rounded-md border bg-card text-card-foreground",
-        className,
-      )}
+      caption={caption}
+      className={className}
       {...props}
     >
-      <div
-        ref={setScrollAreaElement}
-        data-slot="decision-tree-scroll-area"
-        role="region"
-        aria-label={`${ariaLabel} scroll area`}
-        className="relative overflow-auto"
+      <DiagramCanvas
+        diagram="decision-tree"
+        ariaLabel={ariaLabel}
+        interactive={Boolean(onNodeSelect || nodeActions || onBranchSelect)}
+        canvasStyle={canvasStyle}
+        interaction={interaction}
+        settings={canvasSettings}
       >
-        <button type="button" className="sr-only">
-          Focus decision tree scroll area
-        </button>
-        <svg
-          {...canvasSettingsSvgProps}
-          data-slot="decision-tree-svg"
-          role={onNodeSelect || nodeActions || onBranchSelect ? "group" : "img"}
-          aria-label={ariaLabel}
-          viewBox={interaction.viewBox}
-          style={canvasStyle}
-          className={cn(
-            "block min-h-80 w-full min-w-160 text-foreground",
-            diagramCanvasLabelVisibilityClass,
-          )}
-          {...interaction.svgProps}
-        >
-          {positionedNodes.length ? (
-            <>
-              <g data-slot="decision-tree-edges">
-                {edgeRoutes.map(({ edge, edgeIndex, route }) => (
-                  <DecisionEdgeShape
-                    key={edge.id}
-                    edge={edge}
-                    nodes={nodeMap}
-                    obstacles={positionedNodes}
-                    edgeIndex={edgeIndex}
-                    route={route}
-                    branchActions={branchActions}
-                    onBranchSelect={onBranchSelect}
-                    highlightState={interaction.getEdgeHighlightState(edge.id)}
-                    interactionProps={interaction.getEdgeInteractionProps(edge.id)}
-                  />
-                ))}
-              </g>
-              <g data-slot="decision-tree-nodes">
-                {positionedNodes.map((node) => (
-                  <DiagramSvgItemInteraction
-                    key={node.id}
-                    item={node}
-                    slot="decision-tree-node"
-                    selected={selectedNodeId === node.id}
-                    focused={effectiveFocusedNodeId === node.id}
-                    disabled={Boolean(getNodeDisabled?.(node))}
-                    keyboardMode={resolvedKeyboardMode === "none" ? "none" : "nodes"}
-                    actions={
-                      typeof nodeActions === "function" ? nodeActions(node) : (nodeActions ?? [])
-                    }
-                    renderSelection={renderNodeSelection}
-                    onSelect={onNodeSelect}
-                    onFocus={handleNodeFocus}
-                    onKeyDown={handleNodeKeyDown}
-                    onActionSelect={onNodeActionSelect}
-                    setItemRef={(nodeId, element) => {
-                      setNodeRef(nodeId, element);
-                      interaction.setNodeElement(nodeId, element);
-                    }}
-                    highlightState={interaction.getNodeHighlightState(node.id)}
-                    interactionProps={interaction.getNodeInteractionProps(node.id)}
-                  >
-                    <DecisionNodeShape node={node} />
-                    {onExpandedNodeIdsChange || expandedNodeIds || defaultExpandedNodeIds ? (
-                      allFlatEdges.some((edge) => edge.source === node.id) ? (
-                        <foreignObject
-                          x={node.x + node.width - 64}
-                          y={node.y + 8}
-                          width={56}
-                          height={28}
-                        >
-                          <button
-                            type="button"
-                            data-slot="decision-tree-node-action"
-                            aria-label={`${internalExpandedNodeIds.has(node.id) ? "Hide" : "Show"} ${getReactNodeAccessibleName(node.label, node.id)}`}
-                            className="inline-flex h-7 items-center rounded-sm border bg-background/90 px-2 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleExpanded(node, !internalExpandedNodeIds.has(node.id));
-                            }}
-                          >
-                            {internalExpandedNodeIds.has(node.id) ? "Hide" : "Show"}
-                          </button>
-                        </foreignObject>
-                      ) : null
-                    ) : null}
-                  </DiagramSvgItemInteraction>
-                ))}
-              </g>
-            </>
-          ) : (
-            <text
-              x={bounds.x + bounds.width / 2}
-              y={bounds.y + bounds.height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="fill-muted-foreground text-sm"
-            >
-              {emptyMessage}
-            </text>
-          )}
-        </svg>
-        {interaction.overlay}
-        {canvasSettingsMenu}
-      </div>
-      {caption ? (
-        <figcaption className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground">
-          {caption}
-        </figcaption>
-      ) : null}
-    </figure>
+        {positionedNodes.length ? (
+          <>
+            <g data-slot="decision-tree-edges">
+              {edgeRoutes.map(({ edge, route }) => (
+                <DecisionEdgeShape
+                  key={edge.id}
+                  edge={edge}
+                  route={route}
+                  branchActions={branchActions}
+                  onBranchSelect={onBranchSelect}
+                  highlightState={interaction.getEdgeHighlightState(edge.id)}
+                  interactionProps={interaction.getEdgeInteractionProps(edge.id)}
+                />
+              ))}
+            </g>
+            <g data-slot="decision-tree-nodes">
+              {positionedNodes.map((node) => (
+                <DiagramSvgItemInteraction
+                  key={node.id}
+                  item={node}
+                  slot="decision-tree-node"
+                  selected={selectedNodeId === node.id}
+                  focused={focus.effectiveFocusedId === node.id}
+                  disabled={Boolean(getNodeDisabled?.(node))}
+                  keyboardMode={resolvedKeyboardMode === "none" ? "none" : "nodes"}
+                  actions={
+                    typeof nodeActions === "function" ? nodeActions(node) : (nodeActions ?? [])
+                  }
+                  renderSelection={renderNodeSelection}
+                  onSelect={onNodeSelect}
+                  onFocus={focus.handleItemFocus}
+                  onKeyDown={focus.handleItemKeyDown}
+                  onActionSelect={onNodeActionSelect}
+                  setItemRef={(nodeId, element) => {
+                    focus.setItemElement(nodeId, element);
+                    interaction.setNodeElement(nodeId, element);
+                  }}
+                  highlightState={interaction.getNodeHighlightState(node.id)}
+                  interactionProps={interaction.getNodeInteractionProps(node.id)}
+                >
+                  <DecisionNodeShape node={node} />
+                  {onExpandedNodeIdsChange || expandedNodeIds || defaultExpandedNodeIds ? (
+                    allFlatEdges.some((edge) => edge.source === node.id) ? (
+                      <DiagramSvgToggleButton
+                        slot="decision-tree-node-action"
+                        ariaLabel={`${internalExpandedNodeIds.has(node.id) ? "Hide" : "Show"} ${getReactNodeAccessibleName(node.label, node.id)}`}
+                        x={node.x + node.width - 64}
+                        y={node.y + 8}
+                        width={56}
+                        onToggle={() => toggleExpanded(node, !internalExpandedNodeIds.has(node.id))}
+                      >
+                        {internalExpandedNodeIds.has(node.id) ? "Hide" : "Show"}
+                      </DiagramSvgToggleButton>
+                    ) : null
+                  ) : null}
+                </DiagramSvgItemInteraction>
+              ))}
+            </g>
+          </>
+        ) : (
+          <DiagramEmptyText bounds={bounds}>{emptyMessage}</DiagramEmptyText>
+        )}
+      </DiagramCanvas>
+    </DiagramFigure>
   );
 }
 
 function DecisionEdgeShape({
   edge,
-  nodes,
-  obstacles,
-  edgeIndex,
-  route: providedRoute,
+  route,
   branchActions,
   onBranchSelect,
   highlightState,
   interactionProps,
 }: {
   edge: DecisionTreeEdge;
-  nodes: Map<string, PositionedDecisionTreeNode>;
-  obstacles: readonly PositionedDecisionTreeNode[];
-  edgeIndex: number;
-  route?: ReturnType<typeof getHullRoute>;
+  route: HullRoute;
   branchActions?: DecisionTreeProps["branchActions"];
   onBranchSelect?: DecisionTreeProps["onBranchSelect"];
   highlightState?: "active" | "related" | "dimmed";
   interactionProps?: React.SVGProps<SVGGElement>;
 }) {
-  const source = nodes.get(edge.source);
-  const target = nodes.get(edge.target);
-
-  if (!source || !target) {
-    return null;
-  }
-
-  const route = providedRoute ?? getHullRoute({ source, target, edgeIndex, obstacles });
   const points = route.points;
-  const labelPoint = route.labelPoint ?? points[Math.floor(points.length / 2)] ?? points[0];
+  const labelPoint = getRouteLabelPoint(route);
   const resolvedActions =
     typeof branchActions === "function" ? branchActions(edge) : (branchActions ?? []);
 

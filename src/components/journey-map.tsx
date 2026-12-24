@@ -3,6 +3,7 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramActionButton } from "./diagram-item-buttons";
 import {
   defaultToneClasses,
   getReactNodeAccessibleName,
@@ -434,23 +435,14 @@ function JourneyActions<
   return (
     <div className="flex gap-1">
       {actions.map((action) => (
-        <button
+        <DiagramActionButton
           key={action.id}
-          type="button"
           data-slot="journey-map-action"
-          aria-label={getReactNodeAccessibleName(action.label, action.id)}
-          disabled={action.disabled}
-          className={cn(
-            "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
-            action.destructive && "text-destructive",
-          )}
-          onClick={(event) => {
-            event.stopPropagation();
+          action={action}
+          onAction={() => {
             onSelect(action);
           }}
-        >
-          {action.icon ?? action.label}
-        </button>
+        />
       ))}
     </div>
   );

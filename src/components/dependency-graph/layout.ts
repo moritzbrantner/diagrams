@@ -1,16 +1,9 @@
-import {
-  clampFiniteNumber,
-  getAutoGridPosition,
-  getHullRoute,
-  getSpatialBounds,
-  type DiagramPoint,
-} from "../diagram-utils";
+import { clampFiniteNumber, getAutoGridPosition, getSpatialBounds } from "../diagram-utils";
 
 import { DEFAULT_NODE_HEIGHT, DEFAULT_NODE_WIDTH, PART_HULL_PADDING } from "./constants";
 
 import type {
   DependencyGraphEdge,
-  DependencyGraphEdgeRoute,
   DependencyGraphNode,
   DependencyGraphPart,
   PositionedDependencyGraphNode,
@@ -102,65 +95,6 @@ export function positionNodes(
       height,
     };
   });
-}
-
-export function getDependencyGraphNodeCenter(node: PositionedDependencyGraphNode): DiagramPoint {
-  return {
-    x: node.x + node.width / 2,
-    y: node.y + node.height / 2,
-  };
-}
-
-export function getDependencyGraphEdgeRoute(
-  edge: DependencyGraphEdge,
-  sourceNode: PositionedDependencyGraphNode,
-  targetNode: PositionedDependencyGraphNode,
-  edgeIndex: number,
-  obstacles: readonly RenderDependencyGraphNode[],
-): DependencyGraphEdgeRoute {
-  return getHullRoute({
-    source: sourceNode,
-    target: targetNode,
-    edgeIndex,
-    obstacles,
-    points: edge.points,
-    waypoints: edge.waypoints,
-    selfLoop: sourceNode.id === targetNode.id,
-  });
-}
-
-export function getNearestDependencyGraphNode(
-  currentNode: PositionedDependencyGraphNode,
-  candidates: PositionedDependencyGraphNode[],
-  key: "ArrowRight" | "ArrowLeft" | "ArrowDown" | "ArrowUp",
-): PositionedDependencyGraphNode | null {
-  const currentCenter = getDependencyGraphNodeCenter(currentNode);
-  const horizontal = key === "ArrowRight" || key === "ArrowLeft";
-  const forward = key === "ArrowRight" || key === "ArrowDown";
-
-  return (
-    candidates
-      .map((candidate) => {
-        const center = getDependencyGraphNodeCenter(candidate);
-        const primaryDelta = horizontal ? center.x - currentCenter.x : center.y - currentCenter.y;
-        const perpendicularDelta = horizontal
-          ? center.y - currentCenter.y
-          : center.x - currentCenter.x;
-
-        return {
-          candidate,
-          primaryDelta,
-          perpendicularDistance: Math.abs(perpendicularDelta),
-          totalDistance: Math.hypot(center.x - currentCenter.x, center.y - currentCenter.y),
-        };
-      })
-      .filter((item) => (forward ? item.primaryDelta > 0 : item.primaryDelta < 0))
-      .sort(
-        (first, second) =>
-          first.perpendicularDistance - second.perpendicularDistance ||
-          first.totalDistance - second.totalDistance,
-      )[0]?.candidate ?? null
-  );
 }
 
 function inferDependencyGraphParts(
