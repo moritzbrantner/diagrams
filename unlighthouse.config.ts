@@ -1,23 +1,9 @@
+import { diagramPages } from "./examples/src/diagram-pages";
+import { examplesServer } from "./scripts/local-servers";
+
 import type { UserConfig } from "unlighthouse/config";
 
-const diagramSlugs = [
-  "architecture-diagram",
-  "decision-tree",
-  "dependency-graph",
-  "entity-relationship-diagram",
-  "gantt-chart",
-  "journey-map",
-  "mind-map",
-  "org-chart",
-  "process-map",
-  "relationship-map",
-  "sequence-diagram",
-  "state-machine-diagram",
-  "swimlane-diagram",
-  "timeline-diagram",
-  "uml-diagram",
-];
-const scannedPaths = ["/", ...diagramSlugs.map((slug) => `/${slug}/`)];
+const scannedPaths = ["/", ...diagramPages.map((page) => `/${page.slug}/`)];
 
 const config: UserConfig = {
   ci: {
@@ -43,7 +29,7 @@ const config: UserConfig = {
     include: scannedPaths,
     samples: 1,
   },
-  site: "http://127.0.0.1:41736",
+  site: examplesServer.url,
   urls: scannedPaths,
 };
 

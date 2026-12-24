@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { storybookServer } from "./scripts/local-servers";
+
 export default defineConfig({
   expect: {
     timeout: 10_000,
@@ -12,14 +14,14 @@ export default defineConfig({
   testDir: ".",
   testMatch: "src/**/*.visual.spec.ts",
   use: {
-    baseURL: "http://127.0.0.1:6017",
+    baseURL: storybookServer.url,
     trace: "on-first-retry",
   },
   webServer: {
-    command: "bunx storybook dev --host 127.0.0.1 --port 6017 --ci",
+    command: `bunx storybook dev --host ${storybookServer.host} --port ${storybookServer.port} --ci`,
     reuseExistingServer: false,
     timeout: 120_000,
-    url: "http://127.0.0.1:6017",
+    url: storybookServer.url,
   },
   projects: [
     {

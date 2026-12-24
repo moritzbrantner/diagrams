@@ -143,7 +143,7 @@
     "prepare": "bun ./scripts/prepare-git-install.ts",
     "verify:git-install": "bun ./scripts/verify-git-install.ts",
     "quality:pages": "bun run test:unlighthouse",
-    "storybook": "storybook dev -p 6006",
+    "storybook": "storybook dev --host 127.0.0.1 -p 6006",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "bun run build:wasm && playwright test",
