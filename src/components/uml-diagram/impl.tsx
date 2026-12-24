@@ -3,13 +3,15 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "../diagram-canvas-frame";
+import { DiagramSvgItemInteraction } from "../diagram-svg-interaction";
 import {
-  diagramCanvasLabelVisibilityClass,
   getDiagramCanvasStyle,
   useDiagramCanvasInteractions,
   useDiagramCanvasSettings,
   type DiagramInteractiveProps,
 } from "../diagram-utils";
+import { getNearestItemForKey, useDiagramItemFocus } from "../use-diagram-item-focus";
 
 type UmlDiagramNodeVariant = "default" | "accent" | "muted" | "warning" | "danger";
 type UmlDiagramEdgeKind =
@@ -190,10 +192,11 @@ const UML_STATE_HEADER_HEIGHT = 48;
 const UML_STATE_SIMPLE_SIZE = 36;
 const UML_STATE_BAR_WIDTH = 88;
 const UML_STATE_BAR_HEIGHT = 16;
-const SCROLL_AREA_KEYBOARD_PROPS = { tabIndex: 0 } satisfies Pick<
-  React.ComponentProps<"div">,
-  "tabIndex"
->;
+const nodeInteractionClasses = {
+  selectable: "cursor-pointer focus-visible:[&_[data-slot='uml-diagram-node-focus']]:stroke-ring",
+  highlight:
+    "transition-opacity data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:opacity-25 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-ring/60",
+};
 
 function UmlDiagram({
   nodes,
@@ -238,12 +241,7 @@ function UmlDiagram({
   ...props
 }: UmlDiagramProps) {
   const markerPrefix = React.useId().replace(/:/g, "");
-  const {
-    menu: canvasSettingsMenu,
-    setScrollAreaElement: setCanvasSettingsScrollAreaElement,
-    showLabels,
-    svgProps: canvasSettingsSvgProps,
-  } = useDiagramCanvasSettings();
+  const canvasSettings = useDiagramCanvasSettings();
   const positionedNodes = React.useMemo(
     () => getPositionedUmlDiagramNodes(nodes, autoLayoutColumns),
     [nodes, autoLayoutColumns],
@@ -253,111 +251,18 @@ function UmlDiagram({
     [positionedNodes],
   );
   const resolvedKeyboardMode = keyboardMode ?? (onNodeSelect ? "nodes" : "none");
-  const nodeRefs = React.useRef(new Map<string, SVGGElement>());
-  const [internalFocusedNodeId, setInternalFocusedNodeId] = React.useState<string | null>(
-    () => defaultFocusedNodeId ?? null,
-  );
-  const enabledNodes = React.useMemo(
-    () => positionedNodes.filter((node) => !getNodeDisabled?.(node)),
-    [getNodeDisabled, positionedNodes],
-  );
-  const requestedFocusedNodeId =
-    focusedNodeId !== undefined ? focusedNodeId : internalFocusedNodeId;
-  const effectiveFocusedNodeId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledNodes.find((node) => node.id === requestedFocusedNodeId)?.id ??
-        enabledNodes[0]?.id ??
-        null)
-      : null;
-  const setNodeRef = React.useCallback((nodeId: string, element: SVGGElement | null) => {
-    if (element) {
-      nodeRefs.current.set(nodeId, element);
-    } else {
-      nodeRefs.current.delete(nodeId);
-    }
-  }, []);
-  const focusNodeById = React.useCallback(
-    (nodeId: string | null, shouldFocusElement = true) => {
-      const nextNode = nodeId ? (nodeMap.get(nodeId) ?? null) : null;
-
-      if (focusedNodeId === undefined) {
-        setInternalFocusedNodeId(nodeId);
-      }
-
-      onFocusedNodeIdChange?.(nextNode);
-
-      if (nodeId && shouldFocusElement) {
-        queueMicrotask(() => nodeRefs.current.get(nodeId)?.focus());
-      }
-    },
-    [focusedNodeId, nodeMap, onFocusedNodeIdChange],
-  );
-  const handleNodeFocus = React.useCallback(
-    (node: PositionedUmlDiagramNode) => {
-      if (getNodeDisabled?.(node)) {
-        return;
-      }
-
-      if (focusedNodeId === undefined) {
-        setInternalFocusedNodeId(node.id);
-      }
-
-      onFocusedNodeIdChange?.(node);
-    },
-    [focusedNodeId, getNodeDisabled, onFocusedNodeIdChange],
-  );
-  const handleNodeKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<SVGGElement>, node: PositionedUmlDiagramNode) => {
-      if (resolvedKeyboardMode === "none" || getNodeDisabled?.(node)) {
-        return;
-      }
-
-      if (isActivationKey(event)) {
-        event.preventDefault();
-        onNodeSelect?.(node);
-        return;
-      }
-
-      if (event.key === "Escape") {
-        if (selectedNodeId != null && onNodeSelect && onNodeDeselect) {
-          event.preventDefault();
-          onNodeDeselect();
-        }
-
-        return;
-      }
-
-      if (
-        event.key !== "ArrowRight" &&
-        event.key !== "ArrowLeft" &&
-        event.key !== "ArrowDown" &&
-        event.key !== "ArrowUp"
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-
-      const nextNode = getNearestUmlDiagramNode(
-        node,
-        enabledNodes.filter((item) => item.id !== node.id),
-        event.key,
-      );
-
-      if (nextNode) {
-        focusNodeById(nextNode.id);
-      }
-    },
-    [
-      enabledNodes,
-      focusNodeById,
-      getNodeDisabled,
-      onNodeDeselect,
-      onNodeSelect,
-      resolvedKeyboardMode,
-      selectedNodeId,
-    ],
-  );
+  const focus = useDiagramItemFocus({
+    items: positionedNodes,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedNodeId,
+    defaultFocusedId: defaultFocusedNodeId,
+    selectedId: selectedNodeId,
+    isItemDisabled: getNodeDisabled,
+    getNextItem: getNearestItemForKey,
+    onFocusedItemChange: onFocusedNodeIdChange,
+    onSelect: onNodeSelect,
+    onDeselect: onNodeSelect ? onNodeDeselect : undefined,
+  });
   const bounds = getUmlDiagramBounds(positionedNodes, edges);
   const canvasStyle = getDiagramCanvasStyle(bounds, {
     minHeight: 256,
@@ -411,13 +316,6 @@ function UmlDiagram({
     renderEdgeInspector,
     padding,
   });
-  const setScrollAreaElement = React.useCallback(
-    (element: HTMLDivElement | null) => {
-      setCanvasSettingsScrollAreaElement(element);
-      interaction.setScrollAreaElement(element);
-    },
-    [interaction, setCanvasSettingsScrollAreaElement],
-  );
   const markerIds: UmlDiagramMarkerIds = {
     arrow: `uml-arrow-${markerPrefix}`,
     diamond: `uml-diamond-${markerPrefix}`,
@@ -426,108 +324,93 @@ function UmlDiagram({
   };
 
   return (
-    <figure
-      data-slot="uml-diagram"
-      className={cn(
-        "grid min-w-0 gap-2 overflow-hidden rounded-md border bg-card text-card-foreground",
-        className,
-      )}
+    <DiagramFigure
+      diagram="uml-diagram"
+      caption={caption}
+      captionSlot="uml-diagram-caption"
+      className={className}
       {...props}
     >
-      <div
-        ref={setScrollAreaElement}
-        data-slot="uml-diagram-scroll-area"
-        aria-label={`${ariaLabel} viewport`}
-        className="relative overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-        {...SCROLL_AREA_KEYBOARD_PROPS}
+      <DiagramCanvas
+        diagram="uml-diagram"
+        ariaLabel={ariaLabel}
+        interactive={Boolean(onNodeSelect || nodeActions)}
+        canvasStyle={canvasStyle}
+        svgClassName="block min-h-64 w-full min-w-160 text-foreground"
+        interaction={interaction}
+        settings={canvasSettings}
+        scrollAreaProps={{
+          role: undefined,
+          tabIndex: 0,
+          "aria-label": `${ariaLabel} viewport`,
+          className:
+            "relative overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
+        }}
       >
-        <svg
-          {...canvasSettingsSvgProps}
-          data-slot="uml-diagram-svg"
-          role={onNodeSelect || nodeActions ? "group" : "img"}
-          aria-label={ariaLabel}
-          viewBox={interaction.viewBox}
-          style={canvasStyle}
-          className={cn(
-            "block min-h-64 w-full min-w-160 text-foreground",
-            diagramCanvasLabelVisibilityClass,
-          )}
-          {...interaction.svgProps}
-        >
-          <UmlDiagramMarkers ids={markerIds} />
-          {positionedNodes.length ? (
-            <>
-              <g data-slot="uml-diagram-edges">
-                {edgeRoutes.map(({ edge, edgeIndex }) => (
-                  <g
-                    key={edge.id}
-                    data-slot="uml-diagram-edge-interaction"
-                    data-edge-id={edge.id}
-                    data-highlight-state={interaction.getEdgeHighlightState(edge.id)}
-                    className="transition-opacity data-[highlight-state=dimmed]:opacity-25"
-                    {...interaction.getEdgeInteractionProps(edge.id)}
-                  >
-                    {renderEdge(edge, {
-                      nodes: nodeMap,
-                      markerIds,
-                      edgeIndex,
-                      showLabels,
-                    })}
-                  </g>
-                ))}
-              </g>
-              <g data-slot="uml-diagram-nodes">
-                {positionedNodes.map((node) => (
-                  <UmlDiagramInteractiveNode
-                    key={node.id}
-                    node={node}
-                    nodeActions={nodeActions}
-                    nodeActionPlacement={nodeActionPlacement}
-                    keyboardMode={resolvedKeyboardMode}
-                    focused={effectiveFocusedNodeId === node.id}
-                    disabled={Boolean(getNodeDisabled?.(node))}
-                    renderNodeSelection={renderNodeSelection}
-                    onNodeActionSelect={onNodeActionSelect}
-                    onNodeSelect={onNodeSelect}
-                    onNodeFocus={handleNodeFocus}
-                    onNodeKeyDown={handleNodeKeyDown}
-                    renderNode={renderNode}
-                    selected={selectedNodeId === node.id}
-                    setNodeRef={(nodeId, element) => {
-                      setNodeRef(nodeId, element);
-                      interaction.setNodeElement(nodeId, element);
-                    }}
-                    highlightState={interaction.getNodeHighlightState(node.id)}
-                    interactionProps={interaction.getNodeInteractionProps(node.id)}
-                  />
-                ))}
-              </g>
-            </>
-          ) : (
-            <text
-              data-slot="uml-diagram-empty"
-              x={bounds.x + bounds.width / 2}
-              y={bounds.y + bounds.height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="fill-muted-foreground text-sm"
-            >
-              {emptyMessage}
-            </text>
-          )}
-        </svg>
-        {interaction.overlay}
-        {canvasSettingsMenu}
-      </div>
-      {caption ? (
-        <figcaption
-          data-slot="uml-diagram-caption"
-          className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground"
-        >
-          {caption}
-        </figcaption>
-      ) : null}
-    </figure>
+        <UmlDiagramMarkers ids={markerIds} />
+        {positionedNodes.length ? (
+          <>
+            <g data-slot="uml-diagram-edges">
+              {edgeRoutes.map(({ edge, edgeIndex }) => (
+                <g
+                  key={edge.id}
+                  data-slot="uml-diagram-edge-interaction"
+                  data-edge-id={edge.id}
+                  data-highlight-state={interaction.getEdgeHighlightState(edge.id)}
+                  className="transition-opacity data-[highlight-state=dimmed]:opacity-25"
+                  {...interaction.getEdgeInteractionProps(edge.id)}
+                >
+                  {renderEdge(edge, {
+                    nodes: nodeMap,
+                    markerIds,
+                    edgeIndex,
+                    showLabels: canvasSettings.showLabels,
+                  })}
+                </g>
+              ))}
+            </g>
+            <g data-slot="uml-diagram-nodes">
+              {positionedNodes.map((node) => (
+                <DiagramSvgItemInteraction
+                  key={node.id}
+                  item={node}
+                  slot="uml-diagram-node"
+                  idAttribute="data-node-id"
+                  classNames={nodeInteractionClasses}
+                  nameFromContent={false}
+                  actionPlacement={nodeActionPlacement}
+                  mergeActionClassNames
+                  selected={selectedNodeId === node.id}
+                  focused={focus.effectiveFocusedId === node.id}
+                  disabled={Boolean(getNodeDisabled?.(node))}
+                  keyboardMode={resolvedKeyboardMode}
+                  actions={
+                    typeof nodeActions === "function" ? nodeActions(node) : (nodeActions ?? [])
+                  }
+                  renderSelection={renderNodeSelection}
+                  onSelect={onNodeSelect}
+                  onFocus={focus.handleItemFocus}
+                  onKeyDown={focus.handleItemKeyDown}
+                  onActionSelect={onNodeActionSelect}
+                  setItemRef={(nodeId, element) => {
+                    focus.setItemElement(nodeId, element);
+                    interaction.setNodeElement(nodeId, element);
+                  }}
+                  highlightState={interaction.getNodeHighlightState(node.id)}
+                  interactionProps={interaction.getNodeInteractionProps(node.id)}
+                >
+                  <UmlDiagramNodeContent node={node} renderNode={renderNode} />
+                </DiagramSvgItemInteraction>
+              ))}
+            </g>
+          </>
+        ) : (
+          <DiagramEmptyText bounds={bounds} slot="uml-diagram-empty">
+            {emptyMessage}
+          </DiagramEmptyText>
+        )}
+      </DiagramCanvas>
+    </DiagramFigure>
   );
 }
 
@@ -573,187 +456,15 @@ function UmlStateDiagram({
   );
 }
 
-function UmlDiagramInteractiveNode({
+/** A component of its own, so that `renderNode` runs once per node and not inside the diagram. */
+function UmlDiagramNodeContent({
   node,
-  nodeActions,
-  nodeActionPlacement,
   renderNode,
-  renderNodeSelection,
-  selected,
-  focused,
-  disabled,
-  keyboardMode,
-  onNodeSelect,
-  onNodeFocus,
-  onNodeKeyDown,
-  onNodeActionSelect,
-  setNodeRef,
-  highlightState,
-  interactionProps,
 }: {
   node: PositionedUmlDiagramNode;
-  nodeActions?: UmlDiagramProps["nodeActions"];
-  nodeActionPlacement: UmlDiagramNodeActionPlacement;
   renderNode: NonNullable<UmlDiagramProps["renderNode"]>;
-  renderNodeSelection?: UmlDiagramProps["renderNodeSelection"];
-  selected: boolean;
-  focused: boolean;
-  disabled: boolean;
-  keyboardMode: UmlDiagramKeyboardMode;
-  onNodeSelect?: UmlDiagramProps["onNodeSelect"];
-  onNodeFocus: (node: PositionedUmlDiagramNode) => void;
-  onNodeKeyDown: (event: React.KeyboardEvent<SVGGElement>, node: PositionedUmlDiagramNode) => void;
-  onNodeActionSelect?: UmlDiagramProps["onNodeActionSelect"];
-  setNodeRef: (nodeId: string, element: SVGGElement | null) => void;
-  highlightState?: "active" | "related" | "dimmed";
-  interactionProps?: React.SVGProps<SVGGElement>;
 }) {
-  const resolvedActions =
-    typeof nodeActions === "function" ? nodeActions(node) : (nodeActions ?? []);
-  const interactive = Boolean(onNodeSelect) && !disabled;
-  const accessibleName = getUmlDiagramNodeAccessibleName(node);
-  const selectNode = React.useCallback(() => {
-    if (!disabled) {
-      onNodeSelect?.(node);
-    }
-  }, [disabled, node, onNodeSelect]);
-  const handleKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<SVGGElement>) => {
-      onNodeKeyDown(event, node);
-    },
-    [node, onNodeKeyDown],
-  );
-
-  return (
-    <g
-      data-slot="uml-diagram-node-interaction"
-      data-node-id={node.id}
-      data-selected={selected ? "true" : undefined}
-      data-focused={focused ? "true" : undefined}
-      data-disabled={disabled ? "true" : undefined}
-      data-highlight-state={highlightState}
-      role={onNodeSelect && resolvedActions.length === 0 ? "button" : undefined}
-      aria-label={onNodeSelect && resolvedActions.length === 0 ? accessibleName : undefined}
-      aria-pressed={onNodeSelect && resolvedActions.length === 0 ? selected : undefined}
-      aria-disabled={
-        onNodeSelect && resolvedActions.length === 0 ? disabled || undefined : undefined
-      }
-      tabIndex={keyboardMode === "nodes" && focused && !disabled ? 0 : -1}
-      className={cn(
-        "outline-none",
-        onNodeSelect &&
-          "cursor-pointer focus-visible:[&_[data-slot='uml-diagram-node-focus']]:stroke-ring",
-        disabled && "opacity-60",
-        "transition-opacity data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:opacity-25 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-ring/60",
-      )}
-      onClick={interactive ? selectNode : undefined}
-      onPointerEnter={interactionProps?.onPointerEnter}
-      onPointerLeave={interactionProps?.onPointerLeave}
-      onFocus={(event) => {
-        interactionProps?.onFocus?.(event);
-        onNodeFocus(node);
-      }}
-      onBlur={interactionProps?.onBlur}
-      onKeyDown={(event) => {
-        interactionProps?.onKeyDown?.(event);
-        handleKeyDown(event);
-      }}
-      ref={(element) => setNodeRef(node.id, element)}
-    >
-      {selected ? (
-        (renderNodeSelection?.(node) ?? (
-          <rect
-            data-slot="uml-diagram-node-focus"
-            x={node.x - 6}
-            y={node.y - 6}
-            width={node.width + 12}
-            height={node.height + 12}
-            rx="12"
-            className="fill-transparent stroke-primary stroke-2"
-          />
-        ))
-      ) : focused ? (
-        <rect
-          data-slot="uml-diagram-node-focus"
-          x={node.x - 6}
-          y={node.y - 6}
-          width={node.width + 12}
-          height={node.height + 12}
-          rx="12"
-          className="fill-transparent stroke-ring stroke-2"
-        />
-      ) : null}
-      {renderNode(node)}
-      {resolvedActions.length ? (
-        <UmlDiagramNodeActions
-          actions={resolvedActions}
-          node={node}
-          placement={nodeActionPlacement}
-          onNodeActionSelect={onNodeActionSelect}
-        />
-      ) : null}
-    </g>
-  );
-}
-
-function UmlDiagramNodeActions({
-  actions,
-  node,
-  placement,
-  onNodeActionSelect,
-}: {
-  actions: readonly UmlDiagramNodeAction[];
-  node: PositionedUmlDiagramNode;
-  placement: UmlDiagramNodeActionPlacement;
-  onNodeActionSelect?: UmlDiagramProps["onNodeActionSelect"];
-}) {
-  const actionSize = 28;
-  const actionGap = 4;
-  const width = actions.length * actionSize + Math.max(0, actions.length - 1) * actionGap;
-  const x = node.x + node.width - width - 8;
-  const y =
-    placement === "outside-top-end"
-      ? node.y - actionSize - 4
-      : node.y + node.height - actionSize - 8;
-
-  return (
-    <foreignObject
-      data-slot="uml-diagram-node-actions"
-      data-placement={placement}
-      x={x}
-      y={y}
-      width={width}
-      height={actionSize}
-    >
-      <div className="flex gap-1">
-        {actions.map((action) => (
-          <button
-            key={action.id}
-            type="button"
-            data-slot="uml-diagram-node-action"
-            data-action-id={action.id}
-            data-destructive={action.destructive ? "true" : undefined}
-            aria-label={getUmlDiagramActionAccessibleLabel(action)}
-            disabled={action.disabled}
-            className={cn(
-              "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium text-foreground shadow-sm outline-none transition-colors",
-              "hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
-              action.destructive &&
-                "text-destructive hover:bg-destructive/10 hover:text-destructive",
-              "[&_svg]:size-3.5",
-            )}
-            onClick={(event) => {
-              event.stopPropagation();
-              action.onSelect?.(node);
-              onNodeActionSelect?.(action, node);
-            }}
-          >
-            {action.icon ?? action.label}
-          </button>
-        ))}
-      </div>
-    </foreignObject>
-  );
+  return renderNode(node);
 }
 
 function UmlDiagramMarkers({ ids }: { ids: UmlDiagramMarkerIds }) {
@@ -1352,40 +1063,6 @@ function getUmlDiagramNodeCenter(node: PositionedUmlDiagramNode): UmlDiagramPoin
   };
 }
 
-function getNearestUmlDiagramNode(
-  currentNode: PositionedUmlDiagramNode,
-  candidates: PositionedUmlDiagramNode[],
-  key: "ArrowRight" | "ArrowLeft" | "ArrowDown" | "ArrowUp",
-): PositionedUmlDiagramNode | null {
-  const currentCenter = getUmlDiagramNodeCenter(currentNode);
-  const horizontal = key === "ArrowRight" || key === "ArrowLeft";
-  const forward = key === "ArrowRight" || key === "ArrowDown";
-
-  return (
-    candidates
-      .map((candidate) => {
-        const center = getUmlDiagramNodeCenter(candidate);
-        const primaryDelta = horizontal ? center.x - currentCenter.x : center.y - currentCenter.y;
-        const perpendicularDelta = horizontal
-          ? center.y - currentCenter.y
-          : center.x - currentCenter.x;
-
-        return {
-          candidate,
-          primaryDelta,
-          perpendicularDistance: Math.abs(perpendicularDelta),
-          totalDistance: Math.hypot(center.x - currentCenter.x, center.y - currentCenter.y),
-        };
-      })
-      .filter((item) => (forward ? item.primaryDelta > 0 : item.primaryDelta < 0))
-      .sort(
-        (first, second) =>
-          first.perpendicularDistance - second.perpendicularDistance ||
-          first.totalDistance - second.totalDistance,
-      )[0]?.candidate ?? null
-  );
-}
-
 function getUmlDiagramBoundaryPoint(
   node: PositionedUmlDiagramNode,
   toward: UmlDiagramPoint,
@@ -1418,22 +1095,6 @@ function getUmlDiagramMidpoint(
     x: start.x + (end.x - start.x) * ratio,
     y: start.y + (end.y - start.y) * ratio,
   };
-}
-
-function getUmlDiagramNodeAccessibleName(node: UmlDiagramNode) {
-  return typeof node.label === "string" || typeof node.label === "number"
-    ? String(node.label)
-    : node.id;
-}
-
-function getUmlDiagramActionAccessibleLabel(action: UmlDiagramNodeAction) {
-  return typeof action.label === "string" || typeof action.label === "number"
-    ? String(action.label)
-    : action.id;
-}
-
-function isActivationKey(event: React.KeyboardEvent) {
-  return event.key === "Enter" || event.key === " ";
 }
 
 export {

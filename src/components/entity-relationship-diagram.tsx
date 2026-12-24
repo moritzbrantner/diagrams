@@ -3,28 +3,30 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
+import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
+import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
   clampFiniteNumber,
-  diagramCanvasLabelVisibilityClass,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
   type DiagramItemAction,
   defaultEdgeToneClasses,
   defaultToneClasses,
   getAutoGridPosition,
-  getHullRoute,
-  getNearestDiagramItem,
   getReactNodeAccessibleName,
   getSpatialBounds,
-  isActivationKey,
   pointsToPath,
   useDiagramCanvasInteractions,
   useDiagramCanvasSettings,
   type DiagramInteractiveProps,
+  type HullRoute,
   type DiagramPoint,
   type DiagramTone,
   useControlledSetState,
 } from "./diagram-utils";
+import { getNearestItemForKey, useDiagramItemFocus } from "./use-diagram-item-focus";
+import { withToggledId } from "./with-toggled-id";
 
 export type EntityRelationshipField = {
   id: string;
@@ -152,11 +154,7 @@ function EntityRelationshipDiagram({
   className,
   ...props
 }: EntityRelationshipDiagramProps) {
-  const {
-    menu: canvasSettingsMenu,
-    setScrollAreaElement: setCanvasSettingsScrollAreaElement,
-    svgProps: canvasSettingsSvgProps,
-  } = useDiagramCanvasSettings();
+  const canvasSettings = useDiagramCanvasSettings();
   const positionedEntities = React.useMemo(
     () => positionEntities(entities, autoLayoutColumns),
     [autoLayoutColumns, entities],
@@ -186,140 +184,28 @@ function EntityRelationshipDiagram({
   );
   const resolvedKeyboardMode =
     keyboardMode ?? (onEntitySelect || entityActions || onFieldSelect ? "nodes" : "none");
-  const entityRefs = React.useRef(new Map<string, SVGGElement>());
-  const [internalFocusedEntityId, setInternalFocusedEntityId] = React.useState<string | null>(
-    () => defaultFocusedEntityId ?? null,
-  );
-  const enabledEntities = React.useMemo(
-    () => renderEntities.filter((entity) => !getEntityDisabled?.(entity)),
-    [getEntityDisabled, renderEntities],
-  );
-  const requestedFocusedEntityId =
-    focusedEntityId !== undefined ? focusedEntityId : internalFocusedEntityId;
-  const effectiveFocusedEntityId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledEntities.find((entity) => entity.id === requestedFocusedEntityId)?.id ??
-        enabledEntities[0]?.id ??
-        null)
-      : null;
-  const setEntityRef = React.useCallback((entityId: string, element: SVGGElement | null) => {
-    if (element) {
-      entityRefs.current.set(entityId, element);
-    } else {
-      entityRefs.current.delete(entityId);
-    }
-  }, []);
-  const focusEntityById = React.useCallback(
-    (entityId: string | null) => {
-      const nextEntity = entityId ? (entityMap.get(entityId) ?? null) : null;
-
-      if (focusedEntityId === undefined) {
-        setInternalFocusedEntityId(entityId);
-      }
-
-      onFocusedEntityIdChange?.(nextEntity);
-
-      if (entityId) {
-        queueMicrotask(() => entityRefs.current.get(entityId)?.focus());
-      }
-    },
-    [entityMap, focusedEntityId, onFocusedEntityIdChange],
-  );
-  const handleEntityFocus = React.useCallback(
-    (entity: PositionedEntityRelationshipEntity) => {
-      if (getEntityDisabled?.(entity)) {
-        return;
-      }
-
-      if (focusedEntityId === undefined) {
-        setInternalFocusedEntityId(entity.id);
-      }
-
-      onFocusedEntityIdChange?.(entity);
-    },
-    [focusedEntityId, getEntityDisabled, onFocusedEntityIdChange],
-  );
-  const handleEntityKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<SVGGElement>, entity: PositionedEntityRelationshipEntity) => {
-      if (resolvedKeyboardMode === "none" || getEntityDisabled?.(entity)) {
-        return;
-      }
-
-      if (isActivationKey(event)) {
-        event.preventDefault();
-        onEntitySelect?.(entity);
-        return;
-      }
-
-      if (event.key === "Escape") {
-        if (selectedEntityId != null && onEntityDeselect) {
-          event.preventDefault();
-          onEntityDeselect();
-        }
-        return;
-      }
-
-      if (
-        event.key !== "ArrowRight" &&
-        event.key !== "ArrowLeft" &&
-        event.key !== "ArrowDown" &&
-        event.key !== "ArrowUp"
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      const nextEntity = getNearestDiagramItem(
-        entity,
-        enabledEntities.filter((item) => item.id !== entity.id),
-        event.key,
-      );
-
-      if (nextEntity) {
-        focusEntityById(nextEntity.id);
-      }
-    },
-    [
-      enabledEntities,
-      focusEntityById,
-      getEntityDisabled,
-      onEntityDeselect,
-      onEntitySelect,
-      resolvedKeyboardMode,
-      selectedEntityId,
-    ],
-  );
+  const focus = useDiagramItemFocus({
+    items: renderEntities,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedEntityId,
+    defaultFocusedId: defaultFocusedEntityId,
+    selectedId: selectedEntityId,
+    isItemDisabled: getEntityDisabled,
+    getNextItem: getNearestItemForKey,
+    onFocusedItemChange: onFocusedEntityIdChange,
+    onSelect: onEntitySelect,
+    onDeselect: onEntityDeselect,
+  });
   const toggleEntity = React.useCallback(
     (entity: PositionedEntityRelationshipEntity, collapsed: boolean) => {
-      const nextEntityIds = collapsed
-        ? Array.from(new Set([...internalCollapsedEntityIds, entity.id]))
-        : Array.from(internalCollapsedEntityIds).filter((id) => id !== entity.id);
+      const nextEntityIds = withToggledId(internalCollapsedEntityIds, entity.id, collapsed);
 
       setInternalCollapsedEntityIds(nextEntityIds);
       onCollapsedEntityIdsChange?.(nextEntityIds, entity, collapsed);
     },
     [internalCollapsedEntityIds, onCollapsedEntityIdsChange, setInternalCollapsedEntityIds],
   );
-  const relationRoutes = validRelations.flatMap((relation, index) => {
-    const source = entityMap.get(relation.source);
-    const target = entityMap.get(relation.target);
-
-    if (!source || !target) {
-      return [];
-    }
-
-    const route = getHullRoute({
-      source,
-      target,
-      edgeIndex: index,
-      obstacles: renderEntities,
-      points: relation.points,
-      waypoints: relation.waypoints,
-      selfLoop: source.id === target.id,
-    });
-
-    return [{ relation, relationIndex: index, route }];
-  });
+  const relationRoutes = routeDiagramEdges(validRelations, entityMap, renderEntities);
   const routePoints = relationRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds(renderEntities, routePoints);
   const canvasStyle = getDiagramCanvasStyle(bounds, {
@@ -336,7 +222,7 @@ function EntityRelationshipDiagram({
       label: entity.name,
       bounds: { x: entity.x, y: entity.y, width: entity.width, height: entity.height },
     })),
-    edges: relationRoutes.map(({ relation, route }) => ({
+    edges: relationRoutes.map(({ edge: relation, route }) => ({
       id: relation.id,
       item: relation,
       sourceId: relation.source,
@@ -344,8 +230,7 @@ function EntityRelationshipDiagram({
       label: relation.label,
       kind: relation.identifying ? "identifying" : "non-identifying",
       direction: "both",
-      labelPoint:
-        route.labelPoint ?? route.points[Math.floor(route.points.length / 2)] ?? route.points[0],
+      labelPoint: getRouteLabelPoint(route),
     })),
     viewport,
     defaultViewport,
@@ -365,186 +250,110 @@ function EntityRelationshipDiagram({
     renderEdgeInspector,
     padding,
   });
-  const setScrollAreaElement = React.useCallback(
-    (element: HTMLDivElement | null) => {
-      setCanvasSettingsScrollAreaElement(element);
-      interaction.setScrollAreaElement(element);
-    },
-    [interaction, setCanvasSettingsScrollAreaElement],
-  );
 
   return (
-    <figure
-      data-slot="entity-relationship-diagram"
-      className={cn(
-        "grid min-w-0 gap-2 overflow-hidden rounded-md border bg-card text-card-foreground",
-        className,
-      )}
+    <DiagramFigure
+      diagram="entity-relationship-diagram"
+      caption={caption}
+      className={className}
       {...props}
     >
-      <div
-        ref={setScrollAreaElement}
-        data-slot="entity-relationship-diagram-scroll-area"
-        role="region"
-        aria-label={`${ariaLabel} scroll area`}
-        className="relative overflow-auto"
+      <DiagramCanvas
+        diagram="entity-relationship-diagram"
+        ariaLabel={ariaLabel}
+        interactive={Boolean(onEntitySelect || entityActions || onFieldSelect)}
+        canvasStyle={canvasStyle}
+        interaction={interaction}
+        settings={canvasSettings}
       >
-        <button type="button" className="sr-only">
-          Focus entity relationship diagram scroll area
-        </button>
-        <svg
-          {...canvasSettingsSvgProps}
-          data-slot="entity-relationship-diagram-svg"
-          role={onEntitySelect || entityActions || onFieldSelect ? "group" : "img"}
-          aria-label={ariaLabel}
-          viewBox={interaction.viewBox}
-          style={canvasStyle}
-          className={cn(
-            "block min-h-80 w-full min-w-160 text-foreground",
-            diagramCanvasLabelVisibilityClass,
-          )}
-          {...interaction.svgProps}
-        >
-          {renderEntities.length ? (
-            <>
-              <g data-slot="entity-relationship-diagram-relations">
-                {relationRoutes.map(({ relation, relationIndex, route }) => (
-                  <RelationShape
-                    key={relation.id}
-                    relation={relation}
-                    entities={entityMap}
-                    obstacles={renderEntities}
-                    relationIndex={relationIndex}
-                    route={route}
-                    highlightState={interaction.getEdgeHighlightState(relation.id)}
-                    interactionProps={interaction.getEdgeInteractionProps(relation.id)}
+        {renderEntities.length ? (
+          <>
+            <g data-slot="entity-relationship-diagram-relations">
+              {relationRoutes.map(({ edge: relation, route }) => (
+                <RelationShape
+                  key={relation.id}
+                  relation={relation}
+                  route={route}
+                  highlightState={interaction.getEdgeHighlightState(relation.id)}
+                  interactionProps={interaction.getEdgeInteractionProps(relation.id)}
+                />
+              ))}
+            </g>
+            <g data-slot="entity-relationship-diagram-entities">
+              {renderEntities.map((entity) => (
+                <DiagramSvgItemInteraction
+                  key={entity.id}
+                  item={entity}
+                  slot="entity-relationship-diagram-entity"
+                  accessibleName={getReactNodeAccessibleName(entity.name, entity.id)}
+                  selected={selectedEntityId === entity.id}
+                  focused={focus.effectiveFocusedId === entity.id}
+                  disabled={Boolean(getEntityDisabled?.(entity))}
+                  keyboardMode={resolvedKeyboardMode}
+                  actions={
+                    typeof entityActions === "function"
+                      ? entityActions(entity)
+                      : (entityActions ?? [])
+                  }
+                  renderSelection={(item) => renderEntitySelection?.(item)}
+                  onSelect={onEntitySelect ? (item) => onEntitySelect(item) : undefined}
+                  onFocus={focus.handleItemFocus}
+                  onKeyDown={focus.handleItemKeyDown}
+                  onActionSelect={onEntityActionSelect}
+                  setItemRef={(entityId, element) => {
+                    focus.setItemElement(entityId, element);
+                    interaction.setNodeElement(entityId, element);
+                  }}
+                  highlightState={interaction.getNodeHighlightState(entity.id)}
+                  interactionProps={interaction.getNodeInteractionProps(entity.id)}
+                >
+                  <EntityShape
+                    entity={entity}
+                    collapsed={internalCollapsedEntityIds.has(entity.id)}
+                    selectedFieldId={selectedFieldId}
+                    onFieldSelect={onFieldSelect}
                   />
-                ))}
-              </g>
-              <g data-slot="entity-relationship-diagram-entities">
-                {renderEntities.map((entity) => (
-                  <DiagramSvgItemInteraction
-                    key={entity.id}
-                    item={entity}
-                    slot="entity-relationship-diagram-entity"
-                    accessibleName={getReactNodeAccessibleName(entity.name, entity.id)}
-                    selected={selectedEntityId === entity.id}
-                    focused={effectiveFocusedEntityId === entity.id}
-                    disabled={Boolean(getEntityDisabled?.(entity))}
-                    keyboardMode={resolvedKeyboardMode}
-                    actions={
-                      typeof entityActions === "function"
-                        ? entityActions(entity)
-                        : (entityActions ?? [])
-                    }
-                    renderSelection={(item) => renderEntitySelection?.(item)}
-                    onSelect={onEntitySelect ? (item) => onEntitySelect(item) : undefined}
-                    onFocus={handleEntityFocus}
-                    onKeyDown={handleEntityKeyDown}
-                    onActionSelect={onEntityActionSelect}
-                    setItemRef={(entityId, element) => {
-                      setEntityRef(entityId, element);
-                      interaction.setNodeElement(entityId, element);
-                    }}
-                    highlightState={interaction.getNodeHighlightState(entity.id)}
-                    interactionProps={interaction.getNodeInteractionProps(entity.id)}
-                  >
-                    <EntityShape
-                      entity={entity}
-                      collapsed={internalCollapsedEntityIds.has(entity.id)}
-                      selectedFieldId={selectedFieldId}
-                      onFieldSelect={onFieldSelect}
-                    />
-                    {onCollapsedEntityIdsChange ||
-                    collapsedEntityIds ||
-                    defaultCollapsedEntityIds ? (
-                      <foreignObject
-                        x={entity.x + entity.width - 64}
-                        y={entity.y + 8}
-                        width={56}
-                        height={28}
-                      >
-                        <button
-                          type="button"
-                          data-slot="entity-relationship-diagram-entity-action"
-                          aria-label={`${internalCollapsedEntityIds.has(entity.id) ? "Expand" : "Collapse"} entity`}
-                          className="inline-flex h-7 items-center rounded-sm border bg-background/90 px-2 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            toggleEntity(entity, !internalCollapsedEntityIds.has(entity.id));
-                          }}
-                        >
-                          {internalCollapsedEntityIds.has(entity.id) ? "Show" : "Hide"}
-                        </button>
-                      </foreignObject>
-                    ) : null}
-                  </DiagramSvgItemInteraction>
-                ))}
-              </g>
-            </>
-          ) : (
-            <text
-              x={bounds.x + bounds.width / 2}
-              y={bounds.y + bounds.height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="fill-muted-foreground text-sm"
-            >
-              {emptyMessage}
-            </text>
-          )}
-        </svg>
-        {interaction.overlay}
-        {canvasSettingsMenu}
-      </div>
-      {caption ? (
-        <figcaption className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground">
-          {caption}
-        </figcaption>
-      ) : null}
-    </figure>
+                  {onCollapsedEntityIdsChange || collapsedEntityIds || defaultCollapsedEntityIds ? (
+                    <DiagramSvgToggleButton
+                      slot="entity-relationship-diagram-entity-action"
+                      ariaLabel={`${internalCollapsedEntityIds.has(entity.id) ? "Expand" : "Collapse"} entity`}
+                      x={entity.x + entity.width - 64}
+                      y={entity.y + 8}
+                      width={56}
+                      onToggle={() =>
+                        toggleEntity(entity, !internalCollapsedEntityIds.has(entity.id))
+                      }
+                    >
+                      {internalCollapsedEntityIds.has(entity.id) ? "Show" : "Hide"}
+                    </DiagramSvgToggleButton>
+                  ) : null}
+                </DiagramSvgItemInteraction>
+              ))}
+            </g>
+          </>
+        ) : (
+          <DiagramEmptyText bounds={bounds}>{emptyMessage}</DiagramEmptyText>
+        )}
+      </DiagramCanvas>
+    </DiagramFigure>
   );
 }
 
 function RelationShape({
   relation,
-  entities,
-  obstacles,
-  relationIndex,
-  route: providedRoute,
+  route,
   highlightState,
   interactionProps,
 }: {
   relation: EntityRelationshipRelation;
-  entities: Map<string, PositionedEntityRelationshipEntity>;
-  obstacles: readonly PositionedEntityRelationshipEntity[];
-  relationIndex: number;
-  route?: ReturnType<typeof getHullRoute>;
+  route: HullRoute;
   highlightState?: "active" | "related" | "dimmed";
   interactionProps?: React.SVGProps<SVGGElement>;
 }) {
-  const source = entities.get(relation.source);
-  const target = entities.get(relation.target);
-
-  if (!source || !target) {
-    return null;
-  }
-
-  const route =
-    providedRoute ??
-    getHullRoute({
-      source,
-      target,
-      edgeIndex: relationIndex,
-      obstacles,
-      points: relation.points,
-      waypoints: relation.waypoints,
-      selfLoop: source.id === target.id,
-    });
   const points = route.points;
   const start = points[0];
   const end = points[points.length - 1];
-  const labelPoint = route.labelPoint ?? points[Math.floor(points.length / 2)] ?? start;
+  const labelPoint = getRouteLabelPoint(route);
 
   return (
     <g

@@ -1,9 +1,20 @@
 "use client";
 
+import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
 import type { DiagramBoundsItem, DiagramItemAction } from "../diagram-types";
 
+const defaultHighlightClass =
+  "data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:[&_foreignObject>div]:border-muted-foreground/30 data-[highlight-state=dimmed]:[&_foreignObject>div]:shadow-none data-[highlight-state=dimmed]:[&_foreignObject_svg]:opacity-40 data-[highlight-state=dimmed]:[&_path]:opacity-25 data-[highlight-state=dimmed]:[&_rect]:opacity-25 data-[highlight-state=dimmed]:[&_circle]:opacity-25 data-[highlight-state=active]:[&_[data-slot$='-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot$='-node']>div]:ring-ring/60 data-[highlight-state=active]:[&_[data-slot$='-summary-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot$='-summary-node']>div]:ring-ring/60";
+
+/**
+ * Tailwind finds classes by scanning source text, so a diagram that styles its own focus ring or
+ * highlight passes complete class names instead of having them built from `slot`.
+ */
+type DiagramSvgItemClassNames = { selectable: string; highlight: string };
+
+/** Wraps one item with selection, focus, highlight and its actions. */
 export function DiagramSvgItemInteraction<
   TItem extends Required<Pick<DiagramBoundsItem, "x" | "y" | "width" | "height">> & {
     id: string;
@@ -12,12 +23,20 @@ export function DiagramSvgItemInteraction<
 >({
   item,
   slot,
+  idAttribute = "data-item-id",
+  classNames = {
+    selectable: `cursor-pointer focus-visible:[&_[data-slot='${slot}-focus']]:stroke-ring`,
+    highlight: defaultHighlightClass,
+  },
   selected,
   focused,
   disabled,
   keyboardMode,
   actions,
+  actionPlacement,
+  mergeActionClassNames,
   accessibleName,
+  nameFromContent = true,
   renderSelection,
   onSelect,
   onFocus,
@@ -30,12 +49,22 @@ export function DiagramSvgItemInteraction<
 }: {
   item: TItem;
   slot: string;
+  idAttribute?: "data-item-id" | "data-node-id";
+  classNames?: DiagramSvgItemClassNames;
   selected: boolean;
   focused: boolean;
   disabled: boolean;
   keyboardMode: "nodes" | "none";
   actions?: readonly DiagramItemAction<TItem>[];
+  actionPlacement?: DiagramSvgItemActionPlacement;
+  mergeActionClassNames?: boolean;
   accessibleName?: string;
+  /**
+   * A button item is named by its rendered content (label, description, badges), so the name
+   * contains the visible text (axe label-content-name-mismatch). Items without visible text, and
+   * every item when this is false, get `accessibleName` as their label.
+   */
+  nameFromContent?: boolean;
   renderSelection?: (item: TItem) => React.ReactNode;
   onSelect?: (item: TItem) => void;
   onFocus: (item: TItem) => void;
@@ -52,30 +81,29 @@ export function DiagramSvgItemInteraction<
   const elementRef = React.useRef<SVGGElement | null>(null);
   const [hasVisibleContent, setHasVisibleContent] = React.useState(false);
   React.useLayoutEffect(() => {
-    setHasVisibleContent((elementRef.current?.textContent ?? "").trim() !== "");
-  }, [item, children]);
+    if (nameFromContent) {
+      setHasVisibleContent((elementRef.current?.textContent ?? "").trim() !== "");
+    }
+  }, [item, children, nameFromContent]);
 
   return (
     <g
       data-slot={`${slot}-interaction`}
-      data-item-id={item.id}
+      {...{ [idAttribute]: item.id }}
       data-selected={selected ? "true" : undefined}
       data-focused={focused ? "true" : undefined}
       data-disabled={disabled ? "true" : undefined}
       data-highlight-state={highlightState}
       role={role}
-      // A button item is named by its rendered content (label, description, badges), so the
-      // name contains the visible text (axe label-content-name-mismatch). Items without
-      // visible text keep the label.
       aria-label={role && !hasVisibleContent ? resolvedAccessibleName : undefined}
       aria-pressed={role ? selected : undefined}
       aria-disabled={role ? disabled || undefined : undefined}
       tabIndex={keyboardMode === "nodes" && focused && !disabled ? 0 : -1}
       className={[
         "outline-none",
-        onSelect ? `cursor-pointer focus-visible:[&_[data-slot='${slot}-focus']]:stroke-ring` : "",
+        onSelect ? classNames.selectable : "",
         disabled ? "opacity-60" : "",
-        "data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:[&_foreignObject>div]:border-muted-foreground/30 data-[highlight-state=dimmed]:[&_foreignObject>div]:shadow-none data-[highlight-state=dimmed]:[&_foreignObject_svg]:opacity-40 data-[highlight-state=dimmed]:[&_path]:opacity-25 data-[highlight-state=dimmed]:[&_rect]:opacity-25 data-[highlight-state=dimmed]:[&_circle]:opacity-25 data-[highlight-state=active]:[&_[data-slot$='-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot$='-node']>div]:ring-ring/60 data-[highlight-state=active]:[&_[data-slot$='-summary-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot$='-summary-node']>div]:ring-ring/60",
+        classNames.highlight,
       ]
         .filter(Boolean)
         .join(" ")}
@@ -125,6 +153,8 @@ export function DiagramSvgItemInteraction<
           actions={resolvedActions}
           item={item}
           slot={slot}
+          placement={actionPlacement}
+          mergeClassNames={mergeActionClassNames}
           onActionSelect={onActionSelect}
         />
       ) : null}
@@ -132,15 +162,26 @@ export function DiagramSvgItemInteraction<
   );
 }
 
-function DiagramSvgItemActions<TItem extends { id: string }>({
+type DiagramSvgItemActionPlacement = "inside-bottom-end" | "outside-top-end";
+
+/** The row of action buttons at the edge of an item. */
+export function DiagramSvgItemActions<TItem extends { id: string }>({
   actions,
   item,
   slot,
+  placement,
+  mergeClassNames = false,
   onActionSelect,
 }: {
   actions: readonly DiagramItemAction<TItem>[];
   item: TItem & Required<Pick<DiagramBoundsItem, "x" | "y" | "width" | "height">>;
   slot: string;
+  placement?: DiagramSvgItemActionPlacement;
+  /**
+   * Drops `text-foreground` from destructive actions so that `text-destructive` wins. The diagrams
+   * that do not ask for it keep both classes.
+   */
+  mergeClassNames?: boolean;
   onActionSelect?: (action: DiagramItemAction<TItem>, item: TItem) => void;
 }) {
   const actionSize = 28;
@@ -150,8 +191,13 @@ function DiagramSvgItemActions<TItem extends { id: string }>({
   return (
     <foreignObject
       data-slot={`${slot}-actions`}
+      data-placement={placement}
       x={item.x + item.width - width - 8}
-      y={item.y + item.height - actionSize - 8}
+      y={
+        placement === "outside-top-end"
+          ? item.y - actionSize - 4
+          : item.y + item.height - actionSize - 8
+      }
       width={width}
       height={actionSize}
     >
@@ -165,16 +211,14 @@ function DiagramSvgItemActions<TItem extends { id: string }>({
             data-destructive={action.destructive ? "true" : undefined}
             aria-label={getReactNodeAccessibleName(action.label, action.id)}
             disabled={action.disabled}
-            className={[
+            className={joinActionClassNames(mergeClassNames, [
               "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium text-foreground shadow-sm outline-none transition-colors",
               "hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
               action.destructive
                 ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
                 : "",
               "[&_svg]:size-3.5",
-            ]
-              .filter(Boolean)
-              .join(" ")}
+            ])}
             onClick={(event) => {
               event.stopPropagation();
               action.onSelect?.(item);
@@ -187,6 +231,10 @@ function DiagramSvgItemActions<TItem extends { id: string }>({
       </div>
     </foreignObject>
   );
+}
+
+function joinActionClassNames(merge: boolean, classNames: readonly string[]) {
+  return merge ? cn(...classNames) : classNames.filter(Boolean).join(" ");
 }
 
 function getReactNodeAccessibleName(value: React.ReactNode, fallback: string) {

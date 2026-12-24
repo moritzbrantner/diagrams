@@ -3,17 +3,17 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramArrowMarker, getArrowMarkerProps } from "./diagram-arrow-marker";
+import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
+import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
 import {
   clampFiniteNumber,
-  diagramCanvasLabelVisibilityClass,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
   type DiagramItemAction,
   defaultEdgeToneClasses,
   defaultToneClasses,
   getAutoGridPosition,
-  getHullRoute,
-  getNearestDiagramItem,
   getReactNodeAccessibleName,
   getSpatialBounds,
   isActivationKey,
@@ -22,9 +22,11 @@ import {
   useDiagramCanvasSettings,
   type DiagramDirection,
   type DiagramInteractiveProps,
+  type HullRoute,
   type DiagramPoint,
   type DiagramTone,
 } from "./diagram-utils";
+import { getNearestItemForKey, useDiagramItemFocus } from "./use-diagram-item-focus";
 
 export type StateMachineStateKind = "initial" | "state" | "final" | "choice" | "parallel";
 
@@ -143,11 +145,7 @@ function StateMachineDiagram({
   ...props
 }: StateMachineDiagramProps) {
   const markerPrefix = React.useId().replace(/:/g, "");
-  const {
-    menu: canvasSettingsMenu,
-    setScrollAreaElement: setCanvasSettingsScrollAreaElement,
-    svgProps: canvasSettingsSvgProps,
-  } = useDiagramCanvasSettings();
+  const canvasSettings = useDiagramCanvasSettings();
   const positionedStates = React.useMemo(
     () => positionStates(states, autoLayoutColumns),
     [autoLayoutColumns, states],
@@ -160,129 +158,19 @@ function StateMachineDiagram({
     (transition) => stateMap.has(transition.source) && stateMap.has(transition.target),
   );
   const resolvedKeyboardMode = keyboardMode ?? (onStateSelect || stateActions ? "nodes" : "none");
-  const stateRefs = React.useRef(new Map<string, SVGGElement>());
-  const [internalFocusedStateId, setInternalFocusedStateId] = React.useState<string | null>(
-    () => defaultFocusedStateId ?? null,
-  );
-  const enabledStates = React.useMemo(
-    () => positionedStates.filter((state) => !getStateDisabled?.(state)),
-    [getStateDisabled, positionedStates],
-  );
-  const requestedFocusedStateId =
-    focusedStateId !== undefined ? focusedStateId : internalFocusedStateId;
-  const effectiveFocusedStateId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledStates.find((state) => state.id === requestedFocusedStateId)?.id ??
-        enabledStates[0]?.id ??
-        null)
-      : null;
-  const setStateRef = React.useCallback((stateId: string, element: SVGGElement | null) => {
-    if (element) {
-      stateRefs.current.set(stateId, element);
-    } else {
-      stateRefs.current.delete(stateId);
-    }
-  }, []);
-  const focusStateById = React.useCallback(
-    (stateId: string | null) => {
-      const nextState = stateId ? (stateMap.get(stateId) ?? null) : null;
-
-      if (focusedStateId === undefined) {
-        setInternalFocusedStateId(stateId);
-      }
-
-      onFocusedStateIdChange?.(nextState);
-
-      if (stateId) {
-        queueMicrotask(() => stateRefs.current.get(stateId)?.focus());
-      }
-    },
-    [focusedStateId, onFocusedStateIdChange, stateMap],
-  );
-  const handleStateFocus = React.useCallback(
-    (state: PositionedStateMachineState) => {
-      if (getStateDisabled?.(state)) {
-        return;
-      }
-
-      if (focusedStateId === undefined) {
-        setInternalFocusedStateId(state.id);
-      }
-
-      onFocusedStateIdChange?.(state);
-    },
-    [focusedStateId, getStateDisabled, onFocusedStateIdChange],
-  );
-  const handleStateKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<SVGGElement>, state: PositionedStateMachineState) => {
-      if (resolvedKeyboardMode === "none" || getStateDisabled?.(state)) {
-        return;
-      }
-
-      if (isActivationKey(event)) {
-        event.preventDefault();
-        onStateSelect?.(state);
-        return;
-      }
-
-      if (event.key === "Escape") {
-        if (selectedStateId != null && onStateDeselect) {
-          event.preventDefault();
-          onStateDeselect();
-        }
-        return;
-      }
-
-      if (
-        event.key !== "ArrowRight" &&
-        event.key !== "ArrowLeft" &&
-        event.key !== "ArrowDown" &&
-        event.key !== "ArrowUp"
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      const nextState = getNearestDiagramItem(
-        state,
-        enabledStates.filter((item) => item.id !== state.id),
-        event.key,
-      );
-
-      if (nextState) {
-        focusStateById(nextState.id);
-      }
-    },
-    [
-      enabledStates,
-      focusStateById,
-      getStateDisabled,
-      onStateDeselect,
-      onStateSelect,
-      resolvedKeyboardMode,
-      selectedStateId,
-    ],
-  );
-  const transitionRoutes = validTransitions.flatMap((transition, index) => {
-    const source = stateMap.get(transition.source);
-    const target = stateMap.get(transition.target);
-
-    if (!source || !target) {
-      return [];
-    }
-
-    const route = getHullRoute({
-      source,
-      target,
-      edgeIndex: index,
-      obstacles: positionedStates,
-      points: transition.points,
-      waypoints: transition.waypoints,
-      selfLoop: source.id === target.id,
-    });
-
-    return [{ transition, transitionIndex: index, route }];
+  const focus = useDiagramItemFocus({
+    items: positionedStates,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedStateId,
+    defaultFocusedId: defaultFocusedStateId,
+    selectedId: selectedStateId,
+    isItemDisabled: getStateDisabled,
+    getNextItem: getNearestItemForKey,
+    onFocusedItemChange: onFocusedStateIdChange,
+    onSelect: onStateSelect,
+    onDeselect: onStateDeselect,
   });
+  const transitionRoutes = routeDiagramEdges(validTransitions, stateMap, positionedStates);
   const routePoints = transitionRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds(positionedStates, routePoints);
   const canvasStyle = getDiagramCanvasStyle(bounds, {
@@ -299,7 +187,7 @@ function StateMachineDiagram({
       label: state.label,
       bounds: { x: state.x, y: state.y, width: state.width, height: state.height },
     })),
-    edges: transitionRoutes.map(({ transition, route }) => ({
+    edges: transitionRoutes.map(({ edge: transition, route }) => ({
       id: transition.id,
       item: transition,
       sourceId: transition.source,
@@ -307,8 +195,7 @@ function StateMachineDiagram({
       label: transition.event ?? transition.guard ?? transition.action,
       kind: transition.kind,
       direction: transition.direction,
-      labelPoint:
-        route.labelPoint ?? route.points[Math.floor(route.points.length / 2)] ?? route.points[0],
+      labelPoint: getRouteLabelPoint(route),
     })),
     viewport,
     defaultViewport,
@@ -328,181 +215,97 @@ function StateMachineDiagram({
     renderEdgeInspector,
     padding,
   });
-  const setScrollAreaElement = React.useCallback(
-    (element: HTMLDivElement | null) => {
-      setCanvasSettingsScrollAreaElement(element);
-      interaction.setScrollAreaElement(element);
-    },
-    [interaction, setCanvasSettingsScrollAreaElement],
-  );
   const markerId = `state-machine-diagram-arrow-${markerPrefix}`;
 
   return (
-    <figure
-      data-slot="state-machine-diagram"
-      className={cn(
-        "grid min-w-0 gap-2 overflow-hidden rounded-md border bg-card text-card-foreground",
-        className,
-      )}
+    <DiagramFigure
+      diagram="state-machine-diagram"
+      caption={caption}
+      className={className}
       {...props}
     >
-      <div
-        ref={setScrollAreaElement}
-        data-slot="state-machine-diagram-scroll-area"
-        role="region"
-        aria-label={`${ariaLabel} scroll area`}
-        className="relative overflow-auto"
+      <DiagramCanvas
+        diagram="state-machine-diagram"
+        ariaLabel={ariaLabel}
+        interactive={Boolean(onStateSelect || stateActions || onTransitionSelect)}
+        canvasStyle={canvasStyle}
+        interaction={interaction}
+        settings={canvasSettings}
       >
-        <button type="button" className="sr-only">
-          Focus state machine diagram scroll area
-        </button>
-        <svg
-          {...canvasSettingsSvgProps}
-          data-slot="state-machine-diagram-svg"
-          role={onStateSelect || stateActions || onTransitionSelect ? "group" : "img"}
-          aria-label={ariaLabel}
-          viewBox={interaction.viewBox}
-          style={canvasStyle}
-          className={cn(
-            "block min-h-80 w-full min-w-160 text-foreground",
-            diagramCanvasLabelVisibilityClass,
-          )}
-          {...interaction.svgProps}
-        >
-          <defs>
-            <marker
-              id={markerId}
-              markerWidth="10"
-              markerHeight="10"
-              markerUnits="userSpaceOnUse"
-              refX="10"
-              refY="5"
-              orient="auto-start-reverse"
-              viewBox="0 0 10 10"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-current text-muted-foreground" />
-            </marker>
-          </defs>
-          {positionedStates.length ? (
-            <>
-              <g data-slot="state-machine-diagram-transitions">
-                {transitionRoutes.map(({ transition, transitionIndex, route }) => (
-                  <TransitionShape
-                    key={transition.id}
-                    transition={transition}
-                    states={stateMap}
-                    obstacles={positionedStates}
-                    markerId={markerId}
-                    transitionIndex={transitionIndex}
-                    route={route}
-                    selected={selectedTransitionId === transition.id}
-                    onTransitionSelect={onTransitionSelect}
-                    highlightState={interaction.getEdgeHighlightState(transition.id)}
-                    interactionProps={interaction.getEdgeInteractionProps(transition.id)}
-                  />
-                ))}
-              </g>
-              <g data-slot="state-machine-diagram-states">
-                {positionedStates.map((state) => (
-                  <DiagramSvgItemInteraction
-                    key={state.id}
-                    item={state}
-                    slot="state-machine-diagram-state"
-                    selected={selectedStateId === state.id}
-                    focused={effectiveFocusedStateId === state.id}
-                    disabled={Boolean(getStateDisabled?.(state))}
-                    keyboardMode={resolvedKeyboardMode}
-                    actions={
-                      typeof stateActions === "function"
-                        ? stateActions(state)
-                        : (stateActions ?? [])
-                    }
-                    renderSelection={renderStateSelection}
-                    onSelect={onStateSelect}
-                    onFocus={handleStateFocus}
-                    onKeyDown={handleStateKeyDown}
-                    onActionSelect={onStateActionSelect}
-                    setItemRef={(stateId, element) => {
-                      setStateRef(stateId, element);
-                      interaction.setNodeElement(stateId, element);
-                    }}
-                    highlightState={interaction.getNodeHighlightState(state.id)}
-                    interactionProps={interaction.getNodeInteractionProps(state.id)}
-                  >
-                    <StateShape state={state} />
-                  </DiagramSvgItemInteraction>
-                ))}
-              </g>
-            </>
-          ) : (
-            <text
-              x={bounds.x + bounds.width / 2}
-              y={bounds.y + bounds.height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="fill-muted-foreground text-sm"
-            >
-              {emptyMessage}
-            </text>
-          )}
-        </svg>
-        {interaction.overlay}
-        {canvasSettingsMenu}
-      </div>
-      {caption ? (
-        <figcaption className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground">
-          {caption}
-        </figcaption>
-      ) : null}
-    </figure>
+        <DiagramArrowMarker id={markerId} />
+        {positionedStates.length ? (
+          <>
+            <g data-slot="state-machine-diagram-transitions">
+              {transitionRoutes.map(({ edge: transition, route }) => (
+                <TransitionShape
+                  key={transition.id}
+                  transition={transition}
+                  markerId={markerId}
+                  route={route}
+                  selected={selectedTransitionId === transition.id}
+                  onTransitionSelect={onTransitionSelect}
+                  highlightState={interaction.getEdgeHighlightState(transition.id)}
+                  interactionProps={interaction.getEdgeInteractionProps(transition.id)}
+                />
+              ))}
+            </g>
+            <g data-slot="state-machine-diagram-states">
+              {positionedStates.map((state) => (
+                <DiagramSvgItemInteraction
+                  key={state.id}
+                  item={state}
+                  slot="state-machine-diagram-state"
+                  selected={selectedStateId === state.id}
+                  focused={focus.effectiveFocusedId === state.id}
+                  disabled={Boolean(getStateDisabled?.(state))}
+                  keyboardMode={resolvedKeyboardMode}
+                  actions={
+                    typeof stateActions === "function" ? stateActions(state) : (stateActions ?? [])
+                  }
+                  renderSelection={renderStateSelection}
+                  onSelect={onStateSelect}
+                  onFocus={focus.handleItemFocus}
+                  onKeyDown={focus.handleItemKeyDown}
+                  onActionSelect={onStateActionSelect}
+                  setItemRef={(stateId, element) => {
+                    focus.setItemElement(stateId, element);
+                    interaction.setNodeElement(stateId, element);
+                  }}
+                  highlightState={interaction.getNodeHighlightState(state.id)}
+                  interactionProps={interaction.getNodeInteractionProps(state.id)}
+                >
+                  <StateShape state={state} />
+                </DiagramSvgItemInteraction>
+              ))}
+            </g>
+          </>
+        ) : (
+          <DiagramEmptyText bounds={bounds}>{emptyMessage}</DiagramEmptyText>
+        )}
+      </DiagramCanvas>
+    </DiagramFigure>
   );
 }
 
 function TransitionShape({
   transition,
-  states,
-  obstacles,
   markerId,
-  transitionIndex,
-  route: providedRoute,
+  route,
   selected,
   onTransitionSelect,
   highlightState,
   interactionProps,
 }: {
   transition: StateMachineTransition;
-  states: Map<string, PositionedStateMachineState>;
-  obstacles: readonly PositionedStateMachineState[];
   markerId: string;
-  transitionIndex: number;
-  route?: ReturnType<typeof getHullRoute>;
+  route: HullRoute;
   selected: boolean;
   onTransitionSelect?: StateMachineDiagramProps["onTransitionSelect"];
   highlightState?: "active" | "related" | "dimmed";
   interactionProps?: React.SVGProps<SVGGElement>;
 }) {
-  const source = states.get(transition.source);
-  const target = states.get(transition.target);
-
-  if (!source || !target) {
-    return null;
-  }
-
-  const route =
-    providedRoute ??
-    getHullRoute({
-      source,
-      target,
-      edgeIndex: transitionIndex,
-      obstacles,
-      points: transition.points,
-      waypoints: transition.waypoints,
-      selfLoop: source.id === target.id,
-    });
   const points = route.points;
-  const labelPoint = route.labelPoint ?? points[Math.floor(points.length / 2)] ?? points[0];
-  const direction = transition.direction ?? "forward";
-  const markerUrl = `url(#${markerId})`;
+  const labelPoint = getRouteLabelPoint(route);
   const accessibleLabel = getReactNodeAccessibleName(
     transition.event ?? transition.guard ?? transition.action,
     transition.id,
@@ -554,8 +357,7 @@ function TransitionShape({
         strokeWidth={selected ? 3 : 2}
         strokeDasharray={transition.kind === "internal" ? "6 6" : undefined}
         className={defaultEdgeToneClasses[transitionTone[transition.kind ?? "transition"]]}
-        markerStart={direction === "backward" || direction === "both" ? markerUrl : undefined}
-        markerEnd={direction === "forward" || direction === "both" ? markerUrl : undefined}
+        {...getArrowMarkerProps(transition.direction, markerId)}
       />
       {(transition.event || transition.guard || transition.action) && labelPoint ? (
         <foreignObject

@@ -5,7 +5,12 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
 import { cn } from "@moritzbrantner/ui";
 
-import { useDiagramZoomControls } from "./diagram-utils";
+import {
+  getReactNodeAccessibleName,
+  isActivationKey,
+  useDiagramZoomControls,
+} from "./diagram-utils";
+import { withToggledId } from "./with-toggled-id";
 
 type OrgChartNodeData = {
   id: string;
@@ -198,9 +203,7 @@ function OrgChart({
 
   const toggleNode = React.useCallback(
     (node: OrgChartNodeData, expanded: boolean) => {
-      const nextExpandedIds = expanded
-        ? Array.from(new Set([...currentExpandedIds, node.id]))
-        : Array.from(currentExpandedIds).filter((nodeId) => nodeId !== node.id);
+      const nextExpandedIds = withToggledId(currentExpandedIds, node.id, expanded);
 
       if (!expandedIds) {
         setInternalExpandedIds(nextExpandedIds);
@@ -460,7 +463,7 @@ const OrgChartNode = React.memo(function OrgChartNode({
     : false;
   const selected = selectedProp ?? selectedNodeId === node.id;
   const focused = focusedProp ?? focusedNodeId === node.id;
-  const accessibleName = getNodeAccessibleName(node);
+  const accessibleName = getReactNodeAccessibleName(node.label, node.id);
   const childrenId = React.useId();
   const toggleExpanded = React.useCallback(() => {
     const nextExpanded = !expanded;
@@ -633,7 +636,7 @@ const OrgChartNode = React.memo(function OrgChartNode({
                 data-slot="org-chart-node-action"
                 data-action-id={action.id}
                 data-destructive={action.destructive ? "true" : undefined}
-                aria-label={getActionAccessibleLabel(action)}
+                aria-label={getReactNodeAccessibleName(action.label, action.id)}
                 disabled={action.disabled}
                 className={cn(
                   "inline-flex min-h-10 min-w-10 items-center justify-center gap-1.5 rounded-sm border px-2 text-xs font-medium outline-none transition-colors",
@@ -832,22 +835,6 @@ function createOrgChartContext({
     focusNode,
     selectNode,
   };
-}
-
-function getNodeAccessibleName(node: OrgChartNodeData) {
-  return typeof node.label === "string" || typeof node.label === "number"
-    ? String(node.label)
-    : node.id;
-}
-
-function getActionAccessibleLabel(action: OrgChartNodeAction) {
-  return typeof action.label === "string" || typeof action.label === "number"
-    ? String(action.label)
-    : action.id;
-}
-
-function isActivationKey(event: React.KeyboardEvent): boolean {
-  return event.key === "Enter" || event.key === " ";
 }
 
 function insertOrgChartNode(

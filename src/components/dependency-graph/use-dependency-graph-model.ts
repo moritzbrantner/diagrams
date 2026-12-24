@@ -1,5 +1,9 @@
 import * as React from "react";
 
+import { useControlledSetState } from "../diagram-utils";
+import { getNearestItemForKey, useDiagramItemFocus } from "../use-diagram-item-focus";
+import { withToggledId } from "../with-toggled-id";
+
 import { positionDependencyGraphParts, positionNodes, remapDependencyGraphEdges } from "./layout";
 import {
   getCollapsibleDependencyGraphNodeMap,
@@ -7,7 +11,6 @@ import {
   getMinimizedPartProjection,
 } from "./projections";
 import { useDependencyGraphCanvas } from "./use-dependency-graph-canvas";
-import { useDependencyGraphKeyboard } from "./use-dependency-graph-keyboard";
 
 import type {
   DependencyGraphEdge,
@@ -69,13 +72,10 @@ export function useDependencyGraphModel({
     () => positionDependencyGraphParts(parts, originalPositionedNodes),
     [parts, originalPositionedNodes],
   );
-  const [internalMinimizedPartIds, setInternalMinimizedPartIds] = React.useState<string[]>(() => [
-    ...(defaultMinimizedPartIds ?? []),
-  ]);
-  const currentMinimizedPartIds = React.useMemo(
-    () => new Set(minimizedPartIds ?? internalMinimizedPartIds),
-    [internalMinimizedPartIds, minimizedPartIds],
-  );
+  const [currentMinimizedPartIds, setMinimizedPartIds] = useControlledSetState({
+    value: minimizedPartIds,
+    defaultValue: defaultMinimizedPartIds,
+  });
   const partProjection = React.useMemo(
     () =>
       getMinimizedPartProjection(positionedParts, currentMinimizedPartIds, getMinimizedPartLabel),
@@ -84,13 +84,10 @@ export function useDependencyGraphModel({
   const resolvedEnableNodeMinimize =
     enableNodeMinimize ??
     Boolean(minimizedNodeIds || defaultMinimizedNodeIds || onMinimizedNodeIdsChange);
-  const [internalMinimizedNodeIds, setInternalMinimizedNodeIds] = React.useState<string[]>(() => [
-    ...(defaultMinimizedNodeIds ?? []),
-  ]);
-  const currentMinimizedNodeIds = React.useMemo(
-    () => new Set(minimizedNodeIds ?? internalMinimizedNodeIds),
-    [internalMinimizedNodeIds, minimizedNodeIds],
-  );
+  const [currentMinimizedNodeIds, setMinimizedNodeIds] = useControlledSetState({
+    value: minimizedNodeIds,
+    defaultValue: defaultMinimizedNodeIds,
+  });
   const nodeProjection = React.useMemo(
     () =>
       getMinimizedNodeProjection({
@@ -138,10 +135,6 @@ export function useDependencyGraphModel({
     [hiddenNodeToProxyId, nodeMap, originalValidEdges],
   );
   const resolvedKeyboardMode = keyboardMode ?? (onNodeSelect ? "nodes" : "none");
-  const enabledNodes = React.useMemo(
-    () => positionedNodes.filter((node) => !getNodeDisabled?.(node)),
-    [getNodeDisabled, positionedNodes],
-  );
   const collapsibleNodeHiddenNodes = React.useMemo(
     () =>
       getCollapsibleDependencyGraphNodeMap({
@@ -158,48 +151,37 @@ export function useDependencyGraphModel({
       partProjection.hiddenNodeIds,
     ],
   );
-  const { effectiveFocusedNodeId, handleNodeFocus, handleNodeKeyDown, setNodeRef } =
-    useDependencyGraphKeyboard({
-      defaultFocusedNodeId,
-      enabledNodes,
-      focusedNodeId,
-      getNodeDisabled,
-      nodeMap,
-      onFocusedNodeIdChange,
-      onNodeDeselect,
-      onNodeSelect,
-      resolvedKeyboardMode,
-      selectedNodeId,
-    });
+  const focus = useDiagramItemFocus({
+    items: positionedNodes,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedNodeId,
+    defaultFocusedId: defaultFocusedNodeId,
+    selectedId: selectedNodeId,
+    isItemDisabled: getNodeDisabled,
+    getNextItem: getNearestItemForKey,
+    onFocusedItemChange: onFocusedNodeIdChange,
+    onSelect: onNodeSelect,
+    onDeselect: onNodeSelect ? onNodeDeselect : undefined,
+  });
 
   const togglePartMinimized = React.useCallback(
     (part: DependencyGraphPart, minimized: boolean) => {
-      const nextMinimizedPartIds = minimized
-        ? Array.from(new Set([...currentMinimizedPartIds, part.id]))
-        : Array.from(currentMinimizedPartIds).filter((partId) => partId !== part.id);
+      const nextMinimizedPartIds = withToggledId(currentMinimizedPartIds, part.id, minimized);
 
-      if (minimizedPartIds === undefined) {
-        setInternalMinimizedPartIds(nextMinimizedPartIds);
-      }
-
+      setMinimizedPartIds(nextMinimizedPartIds);
       onMinimizedPartIdsChange?.(nextMinimizedPartIds, part, minimized);
     },
-    [currentMinimizedPartIds, minimizedPartIds, onMinimizedPartIdsChange],
+    [currentMinimizedPartIds, onMinimizedPartIdsChange, setMinimizedPartIds],
   );
 
   const toggleNodeMinimized = React.useCallback(
     (node: PositionedDependencyGraphNode, minimized: boolean) => {
-      const nextMinimizedNodeIds = minimized
-        ? Array.from(new Set([...currentMinimizedNodeIds, node.id]))
-        : Array.from(currentMinimizedNodeIds).filter((nodeId) => nodeId !== node.id);
+      const nextMinimizedNodeIds = withToggledId(currentMinimizedNodeIds, node.id, minimized);
 
-      if (minimizedNodeIds === undefined) {
-        setInternalMinimizedNodeIds(nextMinimizedNodeIds);
-      }
-
+      setMinimizedNodeIds(nextMinimizedNodeIds);
       onMinimizedNodeIdsChange?.(nextMinimizedNodeIds, node, minimized);
     },
-    [currentMinimizedNodeIds, minimizedNodeIds, onMinimizedNodeIdsChange],
+    [currentMinimizedNodeIds, onMinimizedNodeIdsChange, setMinimizedNodeIds],
   );
 
   const { bounds, canvasStyle, edgeRoutes, interaction } = useDependencyGraphCanvas({
@@ -215,17 +197,13 @@ export function useDependencyGraphModel({
     bounds,
     canvasStyle,
     collapsibleNodeHiddenNodes,
-    effectiveFocusedNodeId,
     edgeRoutes,
-    handleNodeFocus,
-    handleNodeKeyDown,
+    focus,
     interaction,
-    nodeMap,
     positionedNodes,
     partProjection,
     resolvedEnableNodeMinimize,
     resolvedKeyboardMode,
-    setNodeRef,
     toggleNodeMinimized,
     togglePartMinimized,
   };
