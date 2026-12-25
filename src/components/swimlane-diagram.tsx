@@ -313,7 +313,13 @@ function SwimlaneDiagram({
       <DiagramCanvas
         diagram="swimlane-diagram"
         ariaLabel={ariaLabel}
-        interactive={Boolean(onStepSelect || stepActions)}
+        interactive={Boolean(
+          onStepSelect ||
+          stepActions ||
+          onCollapsedLaneIdsChange ||
+          collapsedLaneIds ||
+          defaultCollapsedLaneIds,
+        )}
         canvasStyle={canvasStyle}
         interaction={interaction}
         settings={canvasSettings}
@@ -349,7 +355,7 @@ function SwimlaneDiagram({
                   {onCollapsedLaneIdsChange || collapsedLaneIds || defaultCollapsedLaneIds ? (
                     <DiagramSvgToggleButton
                       slot="swimlane-diagram-lane-action"
-                      ariaLabel={`${internalCollapsedLaneIds.has(lane.id) ? "Expand" : "Collapse"} ${getReactNodeAccessibleName(lane.label, lane.id)}`}
+                      ariaLabel={`${internalCollapsedLaneIds.has(lane.id) ? "Show" : "Hide"} ${getReactNodeAccessibleName(lane.label, lane.id)}`}
                       x={lane.x + lane.width - 64}
                       y={lane.y + 12}
                       width={56}
@@ -463,7 +469,7 @@ function SwimlaneConnectorShape({
           width={136}
           height={32}
         >
-          <div className="inline-flex max-w-34 rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+          <div className="mx-auto flex w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {connector.label}
           </div>
         </foreignObject>

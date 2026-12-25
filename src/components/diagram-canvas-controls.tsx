@@ -22,7 +22,7 @@ export function useDiagramZoomControls({
   const controls = (
     <div
       data-slot="diagram-zoom-controls"
-      className="absolute right-2 top-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1"
+      className="sticky left-0 z-10 flex w-full items-center justify-end gap-1 p-2"
     >
       <button
         type="button"

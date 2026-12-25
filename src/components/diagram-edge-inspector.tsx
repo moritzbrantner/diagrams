@@ -132,15 +132,20 @@ export function getInspectorOverlayStyle(
   }
 
   const width = scrollArea.clientWidth || 320;
-  const height = scrollArea.clientHeight || 240;
+  const controls = scrollArea.querySelector<HTMLElement>(
+    "[data-slot='diagram-canvas-interaction-overlay']",
+  );
+  const top = controls?.offsetHeight ?? 0;
+  const height = (scrollArea.clientHeight || 240) - top;
   const x = ((point.x - viewport.x) / Math.max(viewport.width, 1)) * width + scrollArea.scrollLeft;
-  const y = ((point.y - viewport.y) / Math.max(viewport.height, 1)) * height + scrollArea.scrollTop;
+  const y =
+    top + ((point.y - viewport.y) / Math.max(viewport.height, 1)) * height + scrollArea.scrollTop;
 
   return {
     left: Math.min(
       scrollArea.scrollLeft + width - 272,
       Math.max(scrollArea.scrollLeft + 8, x + 12),
     ),
-    top: Math.min(scrollArea.scrollTop + height - 140, Math.max(scrollArea.scrollTop + 8, y + 12)),
+    top: Math.min(scrollArea.scrollTop + top + height - 140, Math.max(scrollArea.scrollTop + 8, y + 12)),
   };
 }

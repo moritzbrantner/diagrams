@@ -50,7 +50,7 @@ export function DependencyGraphEdgeShape({
         >
           <div
             data-slot="dependency-graph-edge-label"
-            className="inline-flex max-w-36 rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
+            className="mx-auto flex w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
           >
             {edge.label}
           </div>

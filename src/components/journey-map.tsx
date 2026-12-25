@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@moritzbrantner/ui";
+import { FrownIcon, MehIcon, SmileIcon } from "lucide-react";
 import * as React from "react";
 
 import { DiagramActionButton } from "./diagram-item-buttons";
@@ -94,6 +95,12 @@ const sentimentClasses: Record<NonNullable<JourneyMapTouchpoint["sentiment"]>, s
   neutral: "border-border bg-background",
   negative: "border-destructive/40 bg-destructive/10",
 };
+
+const sentimentIcons = {
+  positive: { icon: SmileIcon, label: "Positive" },
+  neutral: { icon: MehIcon, label: "Neutral" },
+  negative: { icon: FrownIcon, label: "Negative" },
+} as const;
 
 function JourneyMap({
   phases,
@@ -309,6 +316,8 @@ function JourneyTouchpoint({
   onTouchpointSelect?: JourneyMapProps["onTouchpointSelect"];
   onTouchpointActionSelect?: JourneyMapProps["onTouchpointActionSelect"];
 }) {
+  const sentiment = touchpoint.sentiment ? sentimentIcons[touchpoint.sentiment] : null;
+
   return (
     <div
       role={onTouchpointSelect && !actions.length ? "button" : undefined}
@@ -340,7 +349,17 @@ function JourneyTouchpoint({
           : undefined
       }
     >
-      <div className="font-medium leading-5">{touchpoint.label}</div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="font-medium leading-5">{touchpoint.label}</div>
+        {sentiment ? (
+          <sentiment.icon
+            data-slot="journey-map-sentiment-icon"
+            role="img"
+            aria-label={sentiment.label}
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+          />
+        ) : null}
+      </div>
       {touchpoint.description ? (
         <div className="text-muted-foreground">{touchpoint.description}</div>
       ) : null}

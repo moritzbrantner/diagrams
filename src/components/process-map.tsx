@@ -273,7 +273,7 @@ function ProcessMapConnector({
       aria-hidden="true"
       className={cn(
         "shrink-0 self-center bg-border",
-        orientation === "vertical" ? "h-8 w-px" : "h-px w-8 md:h-px md:w-10",
+        orientation === "vertical" ? "h-8 w-px" : "h-6 w-px md:h-px md:w-10",
         className,
       )}
       {...props}

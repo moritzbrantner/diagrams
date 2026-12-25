@@ -512,7 +512,7 @@ function ArchitectureConnectionShape({
         >
           <div
             data-slot="architecture-diagram-connection-label"
-            className="grid rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
+            className="mx-auto grid w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm"
           >
             {connection.label ? <span>{connection.label}</span> : null}
             {connection.protocol ? <span>{connection.protocol}</span> : null}

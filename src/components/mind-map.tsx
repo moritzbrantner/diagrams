@@ -187,7 +187,13 @@ function MindMap({
       <DiagramCanvas
         diagram="mind-map"
         ariaLabel={ariaLabel}
-        interactive={Boolean(onNodeSelect || nodeActions)}
+        interactive={Boolean(
+          onNodeSelect ||
+          nodeActions ||
+          onExpandedNodeIdsChange ||
+          expandedNodeIds ||
+          defaultExpandedNodeIds,
+        )}
         canvasStyle={canvasStyle}
         interaction={interaction}
       >
@@ -223,9 +229,9 @@ function MindMap({
                     allFlatNodes.some((item) => item.parentId === node.id) ? (
                       <DiagramSvgToggleButton
                         slot="mind-map-node-action"
-                        ariaLabel={`${internalExpandedNodeIds.has(node.id) ? "Collapse" : "Expand"} ${getReactNodeAccessibleName(node.label, node.id)}`}
+                        ariaLabel={`${internalExpandedNodeIds.has(node.id) ? "Hide" : "Show"} ${getReactNodeAccessibleName(node.label, node.id)}`}
                         x={node.x + node.width - 64}
-                        y={node.y + 8}
+                        y={node.y - 14}
                         width={56}
                         onToggle={() => toggleExpanded(node, !internalExpandedNodeIds.has(node.id))}
                       >
