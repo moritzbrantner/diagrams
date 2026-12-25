@@ -3,6 +3,8 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { getReactNodeAccessibleName } from "./diagram-accessible-name";
+
 import type { DiagramBoundsItem, DiagramItemAction } from "../diagram-types";
 
 const defaultHighlightClass =
@@ -220,8 +222,4 @@ export function DiagramSvgItemActions<TItem extends { id: string }>({
       </div>
     </foreignObject>
   );
-}
-
-function getReactNodeAccessibleName(value: React.ReactNode, fallback: string) {
-  return typeof value === "string" || typeof value === "number" ? String(value) : fallback;
 }

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+export { getReactNodeAccessibleName } from "./diagram-accessible-name";
 export {
   diagramCanvasLabelVisibilityClass,
   useDiagramCanvasSettings,
@@ -76,10 +77,6 @@ export function useControlledSetState({
   );
 
   return [currentValue, setValue] as const;
-}
-
-export function getReactNodeAccessibleName(value: React.ReactNode, fallback: string) {
-  return typeof value === "string" || typeof value === "number" ? String(value) : fallback;
 }
 
 export function isActivationKey(event: React.KeyboardEvent) {
