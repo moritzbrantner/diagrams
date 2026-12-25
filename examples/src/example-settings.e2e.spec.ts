@@ -62,5 +62,5 @@ test("example settings remain usable when browser storage rejects writes", async
   await toggle.uncheck();
 
   await expect(toggle).not.toBeChecked();
-  await expect(page.getByRole("heading", { name: "API shape" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Code of this example" })).toHaveCount(0);
 });

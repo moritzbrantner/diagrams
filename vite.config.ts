@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 import { diagramPages } from "./examples/src/diagram-pages";
+import { siteHtml } from "./examples/src/site-html";
 import { getPackageAliases } from "./scripts/package-aliases";
 
 const rootDir = fileURLToPath(new URL("./", import.meta.url));
@@ -28,7 +29,7 @@ export default defineConfig({
       input: getExampleInputs(rootDir),
     },
   },
-  plugins: [tailwindcss()],
+  plugins: [siteHtml(), tailwindcss()],
   root: path.resolve(rootDir, "examples"),
   resolve: {
     alias: getPackageAliases(rootDir),

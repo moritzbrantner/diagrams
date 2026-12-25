@@ -140,6 +140,7 @@
     "lint": "eslint . --max-warnings 0",
     "pack:check": "bun run build && bun run build:wasm && publint --pack bun --strict && node ./scripts/check-packed-artifact.mjs",
     "prepack": "bun run build && bun run build:wasm",
+    "previews": "node ./scripts/capture-previews.mjs",
     "prepare": "bun ./scripts/prepare-git-install.ts",
     "verify:git-install": "bun ./scripts/verify-git-install.ts",
     "quality:pages": "bun run test:unlighthouse",

@@ -1,0 +1,18 @@
+/* Long type names and badges must not widen the page on a phone. */
+.tsd-signature,
+.tsd-typography pre {
+  overflow-x: auto;
+}
+
+.tsd-typography table {
+  display: block;
+  overflow-x: auto;
+}
+
+.tsd-typography h1,
+.tsd-typography h2,
+.tsd-typography code,
+.tsd-index-link,
+.tsd-page-title {
+  overflow-wrap: anywhere;
+}

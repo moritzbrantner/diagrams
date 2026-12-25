@@ -9,7 +9,10 @@
   "excludePrivate": true,
   "hideGenerator": true,
   "includeVersion": true,
+  "favicon": "examples/public/favicon.svg",
+  "customCss": "examples/api-docs.css",
   "navigationLinks": {
+    "Examples": "https://moritzbrantner.github.io/diagrams/",
     "GitHub": "https://github.com/moritzbrantner/diagrams"
   },
   "validation": {

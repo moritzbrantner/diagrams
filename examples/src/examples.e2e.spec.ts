@@ -10,32 +10,34 @@ import {
 } from "./testing/playwright";
 
 const diagramExpectations = {
-  "architecture-diagram": { role: "group", name: "Service architecture diagram" },
+  "architecture-diagram": { role: "group", name: "Online shop architecture" },
   "decision-tree": { role: "group", name: "Release decision tree" },
   "dependency-graph": { role: "group", name: "Package dependency graph" },
-  "entity-relationship-diagram": { role: "img", name: "Order entity relationship diagram" },
-  "gantt-chart": { role: "img", name: "Release Gantt chart" },
-  "journey-map": { role: "grid", name: "Adoption journey map" },
-  "mind-map": { role: "img", name: "Diagram mind map" },
-  "org-chart": { role: "treeitem", name: /Program owner/ },
+  "entity-relationship-diagram": { role: "img", name: "Shop database tables" },
+  "gantt-chart": { role: "img", name: "Website relaunch schedule" },
+  "journey-map": { role: "grid", name: "Bike purchase journey" },
+  "mind-map": { role: "group", name: "Summer trip mind map" },
+  "org-chart": { role: "treeitem", name: /Festival lead/ },
   "process-map": { role: "list" },
-  "relationship-map": { role: "img", name: "Release relationship map" },
-  "sequence-diagram": { role: "group", name: "Release sequence diagram" },
-  "state-machine-diagram": { role: "img", name: "Release state machine diagram" },
-  "swimlane-diagram": { role: "img", name: "Release swimlane diagram" },
-  "timeline-diagram": { role: "img", name: "Release timeline diagram" },
-  "uml-diagram": { role: "img", name: "Service dependency UML diagram" },
+  "relationship-map": { role: "group", name: "Park renewal relationship map" },
+  "sequence-diagram": { role: "group", name: "Checkout sequence diagram" },
+  "state-machine-diagram": { role: "group", name: "Article state machine diagram" },
+  "swimlane-diagram": { role: "img", name: "Refund swimlane diagram" },
+  "timeline-diagram": { role: "img", name: "Conference timeline" },
+  "uml-diagram": { role: "img", name: "Order class diagram" },
 } as const;
 
 test("examples index links to every diagram page", async ({ page }) => {
   const errors = collectBrowserErrors(page);
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "@moritzbrantner/diagrams" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "diagrams", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "API documentation" })).toBeVisible();
 
   for (const diagramPage of diagramPages) {
-    await expect(page.getByRole("link", { name: diagramPage.label })).toBeVisible();
+    await expect(
+      page.locator(`a[href="./${diagramPage.slug}/"]`, { hasText: diagramPage.label }),
+    ).toBeVisible();
   }
 
   await expectA11yClean(page);
@@ -52,10 +54,10 @@ test("example presentation preference persists through shared settings", async (
   await expect(settingRow).toHaveAttribute("data-settings-foundation", "ready", {
     timeout: 15_000,
   });
-  await expect(page.getByRole("heading", { name: "API shape" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Code of this example" })).toBeVisible();
 
   await toggle.uncheck();
-  await expect(page.getByRole("heading", { name: "API shape" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Code of this example" })).toHaveCount(0);
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -80,13 +82,13 @@ test("example presentation preference persists through shared settings", async (
     timeout: 15_000,
   });
   await expect(toggle).not.toBeChecked();
-  await expect(page.getByRole("heading", { name: "API shape" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Code of this example" })).toHaveCount(0);
 });
 
 test("architecture example pins and clears downstream impact", async ({ page }) => {
   await page.goto("/architecture-diagram/");
 
-  const diagram = page.getByRole("group", { name: "Service architecture diagram" });
+  const diagram = page.getByRole("group", { name: "Online shop architecture" });
   const orders = diagram.locator('[data-item-id="orders-arch"]');
   const database = diagram.locator('[data-item-id="db"]');
   const payments = diagram.locator('[data-item-id="payments"]');
@@ -113,13 +115,13 @@ test("dependency impact selection persists only from semantic selection", async 
   const diagramsNode = diagram.getByRole("button", { name: "Diagrams" });
 
   await diagramsNode.hover();
-  await expect(status).toHaveText("Select a dependency to inspect its dependents.");
+  await expect(status).toHaveText("Select a package to see what depends on it.");
 
   await diagramsNode.click();
-  await expect(status).toHaveText("Pinned failure: Diagrams");
+  await expect(status).toHaveText("Pinned: Diagrams");
 
   await page.getByTestId("dependency-clear-impact").click();
-  await expect(status).toHaveText("Select a dependency to inspect its dependents.");
+  await expect(status).toHaveText("Select a package to see what depends on it.");
 });
 
 test("decision tree branch selection traces its reasoning path", async ({ page }) => {
@@ -154,7 +156,7 @@ test("decision tree branch selection traces its reasoning path", async ({ page }
 test("sequence playback advances the active trace message", async ({ page }) => {
   await page.goto("/sequence-diagram/");
 
-  const diagram = page.getByRole("group", { name: "Release sequence diagram" });
+  const diagram = page.getByRole("group", { name: "Checkout sequence diagram" });
   const request = diagram.locator('[data-message-id="request"]');
   const command = diagram.locator('[data-message-id="command"]');
 
@@ -171,6 +173,46 @@ test("sequence playback advances the active trace message", async ({ page }) => 
   );
 });
 
+test("a phone swipe scrolls the frame, and a zoomed diagram follows the finger", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-chromium", "needs a touch screen");
+  await page.goto("/swimlane-diagram/");
+
+  await expect(page.getByText("Scroll sideways inside the frame")).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  const svg = page.locator("[data-slot='swimlane-diagram-svg']");
+  const swipe = async () => {
+    const box = (await svg.boundingBox())!;
+    const client = await page.context().newCDPSession(page);
+    const y = box.y + 200;
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: 300, y }],
+    });
+    for (const x of [260, 220, 180, 140, 100]) {
+      await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+
+  const fitted = await svg.getAttribute("viewBox");
+  await swipe();
+  await expect
+    .poll(() => svg.evaluate((element) => element.parentElement!.scrollLeft))
+    .toBeGreaterThan(50);
+  await expect(svg).toHaveAttribute("viewBox", fitted!);
+
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  const zoomed = await svg.getAttribute("viewBox");
+  await swipe();
+  await expect(svg).not.toHaveAttribute("viewBox", zoomed!);
+});
+
 for (const diagramPage of diagramPages) {
   test(`${diagramPage.slug} page renders its diagram`, async ({ page }) => {
     const errors = collectBrowserErrors(page);
@@ -178,12 +220,14 @@ for (const diagramPage of diagramPages) {
 
     await page.goto(`/${diagramPage.slug}/`);
     await expect(page.getByRole("heading", { name: diagramPage.title })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Examples index" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "All diagrams" })).toBeVisible();
 
     if ("name" in expectation) {
       await expect(page.getByRole(expectation.role, { name: expectation.name })).toBeVisible();
     } else {
-      await expect(page.getByRole(expectation.role)).toBeVisible();
+      await expect(
+        page.getByTestId("process-map-example").locator("[data-slot='process-map-track']"),
+      ).toBeVisible();
     }
 
     if (diagramPage.slug === "architecture-diagram") {
