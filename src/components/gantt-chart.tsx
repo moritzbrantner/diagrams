@@ -150,7 +150,6 @@ function GanttChart({
     defaultFocusedId: defaultFocusedTaskId,
     selectedId: selectedTaskId,
     isItemDisabled: getTaskDisabled,
-    reportDisabledFocus: true,
     getNextItem: getAdjacentTask,
     onFocusedItemChange: onFocusedTaskIdChange,
     onSelect: onTaskSelect,

@@ -148,7 +148,6 @@ function TimelineDiagram({
     defaultFocusedId: defaultFocusedItemId,
     selectedId: selectedItemId,
     isItemDisabled: getItemDisabled,
-    reportDisabledFocus: true,
     getNextItem: getAdjacentItem,
     onFocusedItemChange: onFocusedItemIdChange,
     onSelect: onItemSelect,

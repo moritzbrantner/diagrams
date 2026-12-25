@@ -2,7 +2,7 @@ import { cn } from "@moritzbrantner/ui";
 import { Maximize2Icon, Minimize2Icon } from "lucide-react";
 import * as React from "react";
 
-import { DiagramSvgItemActions } from "../diagram-svg-interaction";
+import { DiagramSvgItemActions, diagramSvgSelectableClass } from "../diagram-svg-interaction";
 import { getReactNodeAccessibleName } from "../diagram-utils";
 
 import { DependencyGraphNodeShape } from "./node-shape";
@@ -98,8 +98,7 @@ export function DependencyGraphInteractiveNode({
       tabIndex={keyboardMode === "nodes" && focused && !disabled ? 0 : -1}
       className={cn(
         "outline-none",
-        onNodeSelect &&
-          "cursor-pointer focus-visible:[&_[data-slot='dependency-graph-node-focus']]:stroke-ring",
+        onNodeSelect && diagramSvgSelectableClass,
         disabled && "opacity-60",
         "transition-opacity data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:opacity-25 data-[highlight-state=active]:[&_[data-slot='dependency-graph-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='dependency-graph-summary-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='dependency-graph-node']>div]:ring-ring/60 data-[highlight-state=active]:[&_[data-slot='dependency-graph-summary-node']>div]:ring-ring/60",
       )}
@@ -153,7 +152,6 @@ export function DependencyGraphInteractiveNode({
           item={node}
           slot="dependency-graph-node"
           placement={nodeActionPlacement}
-          mergeClassNames
           onActionSelect={onNodeActionSelect}
         />
       ) : null}

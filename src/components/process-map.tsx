@@ -101,7 +101,6 @@ function ProcessMap({
     defaultFocusedId: defaultFocusedStepId,
     selectedId: selectedStepId,
     isItemDisabled: getStepDisabled,
-    reportDisabledFocus: true,
     getNextItem: getAdjacentStep,
     onFocusedItemChange: onFocusedStepIdChange,
     onSelect: onStepSelect,
