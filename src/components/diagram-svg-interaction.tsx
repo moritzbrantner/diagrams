@@ -9,10 +9,11 @@ const defaultHighlightClass =
   "data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:[&_foreignObject>div]:border-muted-foreground/30 data-[highlight-state=dimmed]:[&_foreignObject>div]:shadow-none data-[highlight-state=dimmed]:[&_foreignObject_svg]:opacity-40 data-[highlight-state=dimmed]:[&_path]:opacity-25 data-[highlight-state=dimmed]:[&_rect]:opacity-25 data-[highlight-state=dimmed]:[&_circle]:opacity-25 data-[highlight-state=active]:[&_[data-slot$='-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot$='-node']>div]:ring-ring/60 data-[highlight-state=active]:[&_[data-slot$='-summary-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot$='-summary-node']>div]:ring-ring/60";
 
 /**
- * Tailwind finds classes by scanning source text, so a diagram that styles its own focus ring or
- * highlight passes complete class names instead of having them built from `slot`.
+ * Tailwind finds classes by scanning source text, so class names are always written out and never
+ * built from a slot name.
  */
-type DiagramSvgItemClassNames = { selectable: string; highlight: string };
+export const diagramSvgSelectableClass =
+  "cursor-pointer focus-visible:[&_[data-slot$='-focus']]:stroke-ring";
 
 /** Wraps one item with selection, focus, highlight and its actions. */
 export function DiagramSvgItemInteraction<
@@ -24,17 +25,13 @@ export function DiagramSvgItemInteraction<
   item,
   slot,
   idAttribute = "data-item-id",
-  classNames = {
-    selectable: `cursor-pointer focus-visible:[&_[data-slot='${slot}-focus']]:stroke-ring`,
-    highlight: defaultHighlightClass,
-  },
+  highlightClass = defaultHighlightClass,
   selected,
   focused,
   disabled,
   keyboardMode,
   actions,
   actionPlacement,
-  mergeActionClassNames,
   accessibleName,
   nameFromContent = true,
   renderSelection,
@@ -50,14 +47,13 @@ export function DiagramSvgItemInteraction<
   item: TItem;
   slot: string;
   idAttribute?: "data-item-id" | "data-node-id";
-  classNames?: DiagramSvgItemClassNames;
+  highlightClass?: string;
   selected: boolean;
   focused: boolean;
   disabled: boolean;
   keyboardMode: "nodes" | "none";
   actions?: readonly DiagramItemAction<TItem>[];
   actionPlacement?: DiagramSvgItemActionPlacement;
-  mergeActionClassNames?: boolean;
   accessibleName?: string;
   /**
    * A button item is named by its rendered content (label, description, badges), so the name
@@ -101,9 +97,9 @@ export function DiagramSvgItemInteraction<
       tabIndex={keyboardMode === "nodes" && focused && !disabled ? 0 : -1}
       className={[
         "outline-none",
-        onSelect ? classNames.selectable : "",
+        onSelect ? diagramSvgSelectableClass : "",
         disabled ? "opacity-60" : "",
-        classNames.highlight,
+        highlightClass,
       ]
         .filter(Boolean)
         .join(" ")}
@@ -154,7 +150,6 @@ export function DiagramSvgItemInteraction<
           item={item}
           slot={slot}
           placement={actionPlacement}
-          mergeClassNames={mergeActionClassNames}
           onActionSelect={onActionSelect}
         />
       ) : null}
@@ -170,18 +165,12 @@ export function DiagramSvgItemActions<TItem extends { id: string }>({
   item,
   slot,
   placement,
-  mergeClassNames = false,
   onActionSelect,
 }: {
   actions: readonly DiagramItemAction<TItem>[];
   item: TItem & Required<Pick<DiagramBoundsItem, "x" | "y" | "width" | "height">>;
   slot: string;
   placement?: DiagramSvgItemActionPlacement;
-  /**
-   * Drops `text-foreground` from destructive actions so that `text-destructive` wins. The diagrams
-   * that do not ask for it keep both classes.
-   */
-  mergeClassNames?: boolean;
   onActionSelect?: (action: DiagramItemAction<TItem>, item: TItem) => void;
 }) {
   const actionSize = 28;
@@ -211,14 +200,14 @@ export function DiagramSvgItemActions<TItem extends { id: string }>({
             data-destructive={action.destructive ? "true" : undefined}
             aria-label={getReactNodeAccessibleName(action.label, action.id)}
             disabled={action.disabled}
-            className={joinActionClassNames(mergeClassNames, [
+            className={cn(
               "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium text-foreground shadow-sm outline-none transition-colors",
               "hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
               action.destructive
                 ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
                 : "",
               "[&_svg]:size-3.5",
-            ])}
+            )}
             onClick={(event) => {
               event.stopPropagation();
               action.onSelect?.(item);
@@ -231,10 +220,6 @@ export function DiagramSvgItemActions<TItem extends { id: string }>({
       </div>
     </foreignObject>
   );
-}
-
-function joinActionClassNames(merge: boolean, classNames: readonly string[]) {
-  return merge ? cn(...classNames) : classNames.filter(Boolean).join(" ");
 }
 
 function getReactNodeAccessibleName(value: React.ReactNode, fallback: string) {

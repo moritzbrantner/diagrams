@@ -122,12 +122,8 @@ const nodeToneClasses: Record<RelationshipMapTone, string> = {
   muted: "border-border bg-muted/60",
 };
 
-const nodeInteractionClasses = {
-  selectable:
-    "cursor-pointer focus-visible:[&_[data-slot='relationship-map-node-focus']]:stroke-ring",
-  highlight:
-    "transition-opacity data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=active]:[&_[data-slot='relationship-map-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='relationship-map-node']>div]:ring-ring/60",
-};
+const nodeHighlightClass =
+  "transition-opacity data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=active]:[&_[data-slot='relationship-map-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='relationship-map-node']>div]:ring-ring/60";
 
 const edgeKindClasses: Record<RelationshipMapEdgeKind, string> = {
   default: "stroke-muted-foreground",
@@ -336,9 +332,8 @@ function RelationshipMap({
                   item={node}
                   slot="relationship-map-node"
                   idAttribute="data-node-id"
-                  classNames={nodeInteractionClasses}
+                  highlightClass={nodeHighlightClass}
                   nameFromContent={false}
-                  mergeActionClassNames
                   selected={selectedNodeId === node.id}
                   focused={focus.effectiveFocusedId === node.id}
                   disabled={Boolean(getNodeDisabled?.(node))}
