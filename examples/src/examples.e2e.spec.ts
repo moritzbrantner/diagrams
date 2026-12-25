@@ -104,7 +104,9 @@ test("architecture example pins and clears downstream impact", async ({ page }) 
   await expect(orders).toHaveAttribute("data-highlight-state", "dimmed");
 
   await page.getByTestId("architecture-clear-impact").click();
-  await expect(page.getByText("No service pinned.")).toBeVisible();
+  await expect(
+    page.getByTestId("architecture-diagram-example").getByText("No service pinned."),
+  ).toBeVisible();
 });
 
 test("dependency impact selection persists only from semantic selection", async ({ page }) => {
