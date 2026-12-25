@@ -146,6 +146,9 @@ export function getInspectorOverlayStyle(
       scrollArea.scrollLeft + width - 272,
       Math.max(scrollArea.scrollLeft + 8, x + 12),
     ),
-    top: Math.min(scrollArea.scrollTop + top + height - 140, Math.max(scrollArea.scrollTop + 8, y + 12)),
+    top: Math.min(
+      scrollArea.scrollTop + top + height - 140,
+      Math.max(scrollArea.scrollTop + 8, y + 12),
+    ),
   };
 }
