@@ -1,15 +1,16 @@
 "use client";
 
+import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
-import { cn } from "@moritzbrantner/ui";
-
+import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
+import { DiagramActionButton } from "./diagram-item-buttons";
 import {
   getDiagramCanvasStyle,
   getReactNodeAccessibleName,
-  isActivationKey,
   useDiagramCanvasInteractions,
 } from "./diagram-utils";
+import { stepThroughItems, useDiagramItemFocus } from "./use-diagram-item-focus";
 
 type GanttChartDate = Date | number | string;
 type GanttChartTone = "default" | "accent" | "success" | "warning" | "danger" | "muted";
@@ -90,6 +91,8 @@ const taskToneClasses: Record<GanttChartTone, string> = {
   muted: "fill-muted-foreground",
 };
 
+const getAdjacentTask = stepThroughItems({ next: ["ArrowDown"], previous: ["ArrowUp"] });
+
 function GanttChart({
   tasks = [],
   startDate,
@@ -118,7 +121,7 @@ function GanttChart({
   ...props
 }: GanttChartProps) {
   const markerPrefix = React.useId().replace(/:/g, "");
-  const preparedTasks = React.useMemo(
+  const preparedTasks = React.useMemo<PreparedGanttTask[]>(
     () =>
       prepareGanttTasks(tasks).filter((task) => {
         if (hiddenTaskIds?.includes(task.id)) {
@@ -140,35 +143,26 @@ function GanttChart({
   const ticks = getDateTicks(domain.start, domain.end, tickCount);
   const markerId = `gantt-deadline-${markerPrefix}`;
   const resolvedKeyboardMode = keyboardMode ?? (onTaskSelect || taskActions ? "nodes" : "none");
-  const taskRefs = React.useRef(new Map<string, SVGGElement>());
-  const [internalFocusedTaskId, setInternalFocusedTaskId] = React.useState<string | null>(
-    () => defaultFocusedTaskId ?? null,
-  );
-  const enabledTasks = React.useMemo(
-    () => preparedTasks.filter((task) => !getTaskDisabled?.(task)),
-    [getTaskDisabled, preparedTasks],
-  );
-  const effectiveFocusedTaskId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledTasks.find(
-          (task) =>
-            task.id === (focusedTaskId !== undefined ? focusedTaskId : internalFocusedTaskId),
-        )?.id ??
-        enabledTasks[0]?.id ??
-        null)
-      : null;
+  const focus = useDiagramItemFocus({
+    items: preparedTasks,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedTaskId,
+    defaultFocusedId: defaultFocusedTaskId,
+    selectedId: selectedTaskId,
+    isItemDisabled: getTaskDisabled,
+    reportDisabledFocus: true,
+    getNextItem: getAdjacentTask,
+    onFocusedItemChange: onFocusedTaskIdChange,
+    onSelect: onTaskSelect,
+    onDeselect: onTaskDeselect,
+  });
   const todayTimestamp = todayDate ? toDayTimestamp(todayDate) : NaN;
   const bounds = { x: 0, y: 0, width, height };
   const canvasStyle = getDiagramCanvasStyle(bounds, {
     minWidth: DEFAULT_GANTT_WIDTH,
     padding: 0,
   });
-  const {
-    overlay: interactionOverlay,
-    setScrollAreaElement: setInteractionScrollAreaElement,
-    svgProps: interactionSvgProps,
-    viewBox: interactionViewBox,
-  } = useDiagramCanvasInteractions({
+  const interaction = useDiagramCanvasInteractions({
     interactiveFeatures: { viewport: true },
     contentBounds: bounds,
     nodes: preparedTasks.map((task, index) => ({
@@ -187,191 +181,124 @@ function GanttChart({
   });
 
   return (
-    <figure
-      data-slot="gantt-chart"
-      className={cn(
-        "grid min-w-0 gap-2 overflow-hidden rounded-md border bg-card text-card-foreground",
-        className,
-      )}
+    <DiagramFigure
+      diagram="gantt-chart"
+      caption={caption}
+      captionSlot="gantt-chart-caption"
+      className={className}
       {...props}
     >
-      <div
-        ref={setInteractionScrollAreaElement}
-        data-slot="gantt-chart-scroll-area"
-        aria-label={`${ariaLabel} scroll area`}
-        role="region"
-        className="relative overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        tabIndex={0}
+      <DiagramCanvas
+        diagram="gantt-chart"
+        ariaLabel={ariaLabel}
+        interactive={Boolean(onTaskSelect || taskActions)}
+        canvasStyle={canvasStyle}
+        svgClassName="block w-full min-w-220 text-foreground"
+        interaction={interaction}
+        scrollAreaProps={{
+          tabIndex: 0,
+          className:
+            "relative overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+        }}
       >
-        <svg
-          data-slot="gantt-chart-svg"
-          role={onTaskSelect || taskActions ? "group" : "img"}
-          aria-label={ariaLabel}
-          viewBox={interactionViewBox}
-          style={canvasStyle}
-          className="block w-full min-w-220 text-foreground"
-          {...interactionSvgProps}
-        >
-          <defs>
-            <marker id={markerId} markerWidth="8" markerHeight="8" refX="4" refY="4">
-              <path d="M 0 0 L 8 4 L 0 8 z" className="fill-destructive" />
-            </marker>
-          </defs>
-          <g data-slot="gantt-chart-grid">
-            {ticks.map((tick) => {
-              const x = scaleTime(tick, domain.start, domain.end, chartX, chartWidth);
+        <defs>
+          <marker id={markerId} markerWidth="8" markerHeight="8" refX="4" refY="4">
+            <path d="M 0 0 L 8 4 L 0 8 z" className="fill-destructive" />
+          </marker>
+        </defs>
+        <g data-slot="gantt-chart-grid">
+          {ticks.map((tick) => {
+            const x = scaleTime(tick, domain.start, domain.end, chartX, chartWidth);
 
-              return (
-                <g key={`tick-${tick}`}>
-                  <line
-                    x1={x}
-                    x2={x}
-                    y1={GANTT_PADDING.top - 12}
-                    y2={height - GANTT_PADDING.bottom}
-                    className="stroke-border"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={x}
-                    y={22}
-                    textAnchor="middle"
-                    className="fill-muted-foreground text-[11px]"
-                  >
-                    {formatDate(new Date(tick))}
-                  </text>
-                </g>
-              );
-            })}
-            {preparedTasks.map((task, index) => {
-              const y = getRowY(index, rowHeight);
-
-              return (
+            return (
+              <g key={`tick-${tick}`}>
                 <line
-                  key={`row-${task.id}`}
-                  x1={GANTT_PADDING.left}
-                  x2={width - GANTT_PADDING.right}
-                  y1={y + rowHeight}
-                  y2={y + rowHeight}
-                  className="stroke-border/80"
+                  x1={x}
+                  x2={x}
+                  y1={GANTT_PADDING.top - 12}
+                  y2={height - GANTT_PADDING.bottom}
+                  className="stroke-border"
                   strokeWidth="1"
                 />
-              );
-            })}
+                <text
+                  x={x}
+                  y={22}
+                  textAnchor="middle"
+                  className="fill-muted-foreground text-[11px]"
+                >
+                  {formatDate(new Date(tick))}
+                </text>
+              </g>
+            );
+          })}
+          {preparedTasks.map((task, index) => {
+            const y = getRowY(index, rowHeight);
+
+            return (
+              <line
+                key={`row-${task.id}`}
+                x1={GANTT_PADDING.left}
+                x2={width - GANTT_PADDING.right}
+                y1={y + rowHeight}
+                y2={y + rowHeight}
+                className="stroke-border/80"
+                strokeWidth="1"
+              />
+            );
+          })}
+        </g>
+        {Number.isFinite(todayTimestamp) ? (
+          <GanttMarker
+            slot="gantt-chart-today"
+            timestamp={todayTimestamp}
+            domainStart={domain.start}
+            domainEnd={domain.end}
+            chartX={chartX}
+            chartWidth={chartWidth}
+            y1={GANTT_PADDING.top - 12}
+            y2={height - GANTT_PADDING.bottom}
+            className="stroke-primary"
+            label="Today"
+            labelClassName="fill-primary"
+            formatDate={formatDate}
+          />
+        ) : null}
+        {preparedTasks.length ? (
+          <g data-slot="gantt-chart-tasks">
+            {preparedTasks.map((task, index) => (
+              <GanttChartTaskShape
+                key={task.id}
+                task={task}
+                index={index}
+                rowHeight={rowHeight}
+                chartX={chartX}
+                chartWidth={chartWidth}
+                domainStart={domain.start}
+                domainEnd={domain.end}
+                markerId={markerId}
+                formatDate={formatDate}
+                selected={selectedTaskId === task.id}
+                focused={focus.effectiveFocusedId === task.id}
+                disabled={Boolean(getTaskDisabled?.(task))}
+                keyboardMode={resolvedKeyboardMode}
+                actions={
+                  typeof taskActions === "function" ? taskActions(task) : (taskActions ?? [])
+                }
+                onTaskSelect={onTaskSelect}
+                onTaskActionSelect={onTaskActionSelect}
+                onTaskFocus={focus.handleItemFocus}
+                onTaskKeyDown={focus.handleItemKeyDown}
+                setTaskRef={focus.setItemElement}
+              />
+            ))}
           </g>
-          {Number.isFinite(todayTimestamp) ? (
-            <GanttMarker
-              slot="gantt-chart-today"
-              timestamp={todayTimestamp}
-              domainStart={domain.start}
-              domainEnd={domain.end}
-              chartX={chartX}
-              chartWidth={chartWidth}
-              y1={GANTT_PADDING.top - 12}
-              y2={height - GANTT_PADDING.bottom}
-              className="stroke-primary"
-              label="Today"
-              labelClassName="fill-primary"
-              formatDate={formatDate}
-            />
-          ) : null}
-          {preparedTasks.length ? (
-            <g data-slot="gantt-chart-tasks">
-              {preparedTasks.map((task, index) => (
-                <GanttChartTaskShape
-                  key={task.id}
-                  task={task}
-                  index={index}
-                  rowHeight={rowHeight}
-                  chartX={chartX}
-                  chartWidth={chartWidth}
-                  domainStart={domain.start}
-                  domainEnd={domain.end}
-                  markerId={markerId}
-                  formatDate={formatDate}
-                  selected={selectedTaskId === task.id}
-                  focused={effectiveFocusedTaskId === task.id}
-                  disabled={Boolean(getTaskDisabled?.(task))}
-                  keyboardMode={resolvedKeyboardMode}
-                  actions={
-                    typeof taskActions === "function" ? taskActions(task) : (taskActions ?? [])
-                  }
-                  onTaskSelect={onTaskSelect}
-                  onTaskActionSelect={onTaskActionSelect}
-                  onTaskFocus={(item) => {
-                    if (focusedTaskId === undefined) {
-                      setInternalFocusedTaskId(item.id);
-                    }
-                    onFocusedTaskIdChange?.(item);
-                  }}
-                  onTaskKeyDown={(event, item) => {
-                    if (resolvedKeyboardMode === "none" || getTaskDisabled?.(item)) {
-                      return;
-                    }
-                    if (isActivationKey(event)) {
-                      event.preventDefault();
-                      onTaskSelect?.(item);
-                      return;
-                    }
-                    if (event.key === "Escape") {
-                      if (selectedTaskId != null && onTaskDeselect) {
-                        event.preventDefault();
-                        onTaskDeselect();
-                      }
-                      return;
-                    }
-                    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
-                      return;
-                    }
-                    event.preventDefault();
-                    const index = enabledTasks.findIndex(
-                      (enabledTask) => enabledTask.id === item.id,
-                    );
-                    const next =
-                      event.key === "ArrowDown"
-                        ? enabledTasks[Math.min(enabledTasks.length - 1, index + 1)]
-                        : enabledTasks[Math.max(0, index - 1)];
-                    if (next) {
-                      if (focusedTaskId === undefined) {
-                        setInternalFocusedTaskId(next.id);
-                      }
-                      onFocusedTaskIdChange?.(next);
-                      queueMicrotask(() => taskRefs.current.get(next.id)?.focus());
-                    }
-                  }}
-                  setTaskRef={(taskId, element) => {
-                    if (element) {
-                      taskRefs.current.set(taskId, element);
-                    } else {
-                      taskRefs.current.delete(taskId);
-                    }
-                  }}
-                />
-              ))}
-            </g>
-          ) : (
-            <text
-              data-slot="gantt-chart-empty"
-              x={width / 2}
-              y={height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="fill-muted-foreground text-sm"
-            >
-              {emptyMessage}
-            </text>
-          )}
-        </svg>
-        {interactionOverlay}
-      </div>
-      {caption ? (
-        <figcaption
-          data-slot="gantt-chart-caption"
-          className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground"
-        >
-          {caption}
-        </figcaption>
-      ) : null}
-    </figure>
+        ) : (
+          <DiagramEmptyText bounds={bounds} slot="gantt-chart-empty">
+            {emptyMessage}
+          </DiagramEmptyText>
+        )}
+      </DiagramCanvas>
+    </DiagramFigure>
   );
 }
 
@@ -537,25 +464,16 @@ function GanttChartTaskShape({
         >
           <div className="flex gap-1">
             {actions.map((action) => (
-              <button
+              <DiagramActionButton
                 key={action.id}
-                type="button"
                 data-slot="gantt-chart-task-action"
                 data-action-id={action.id}
-                aria-label={getReactNodeAccessibleName(action.label, action.id)}
-                disabled={action.disabled}
-                className={cn(
-                  "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
-                  action.destructive && "text-destructive",
-                )}
-                onClick={(event) => {
-                  event.stopPropagation();
+                action={action}
+                onAction={() => {
                   action.onSelect?.(task);
                   onTaskActionSelect?.(action, task);
                 }}
-              >
-                {action.icon ?? action.label}
-              </button>
+              />
             ))}
           </div>
         </foreignObject>

@@ -3,20 +3,22 @@
 import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
+import { DiagramArrowMarker, getArrowMarkerProps } from "./diagram-arrow-marker";
+import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
+import { DiagramActionButton } from "./diagram-item-buttons";
 import {
   clampFiniteNumber,
-  diagramCanvasLabelVisibilityClass,
   defaultEdgeToneClasses,
   defaultToneClasses,
   getDiagramCanvasStyle,
   getReactNodeAccessibleName,
-  isActivationKey,
   useDiagramCanvasInteractions,
   useDiagramCanvasSettings,
   type DiagramDirection,
   type DiagramInteractiveProps,
   type DiagramTone,
 } from "./diagram-utils";
+import { stepThroughItems, useDiagramItemFocus } from "./use-diagram-item-focus";
 
 export type SequenceDiagramParticipant = {
   id: string;
@@ -120,6 +122,12 @@ const MESSAGE_GAP = 72;
 const TOP_PADDING = 24;
 const LEFT_PADDING = 32;
 
+const getAdjacentMessage = stepThroughItems({ next: ["ArrowDown"], previous: ["ArrowUp"] });
+const getAdjacentParticipant = stepThroughItems({
+  next: ["ArrowRight"],
+  previous: ["ArrowLeft"],
+});
+
 function SequenceDiagram({
   participants,
   messages = [],
@@ -166,11 +174,7 @@ function SequenceDiagram({
   ...props
 }: SequenceDiagramProps) {
   const markerPrefix = React.useId().replace(/:/g, "");
-  const {
-    menu: canvasSettingsMenu,
-    setScrollAreaElement: setCanvasSettingsScrollAreaElement,
-    svgProps: canvasSettingsSvgProps,
-  } = useDiagramCanvasSettings();
+  const canvasSettings = useDiagramCanvasSettings();
   const visibleParticipants = React.useMemo(
     () => participants.filter((participant) => !hiddenParticipantIds?.includes(participant.id)),
     [hiddenParticipantIds, participants],
@@ -191,44 +195,28 @@ function SequenceDiagram({
     (onMessageSelect || onParticipantSelect || messageActions || participantActions
       ? "nodes"
       : "none");
-  const messageRefs = React.useRef(new Map<string, SVGGElement>());
-  const participantRefs = React.useRef(new Map<string, SVGGElement>());
-  const [internalFocusedMessageId, setInternalFocusedMessageId] = React.useState<string | null>(
-    () => defaultFocusedMessageId ?? null,
-  );
-  const [internalFocusedParticipantId, setInternalFocusedParticipantId] = React.useState<
-    string | null
-  >(() => defaultFocusedParticipantId ?? null);
-  const enabledMessages = React.useMemo(
-    () => validMessages.filter((message) => !getMessageDisabled?.(message)),
-    [getMessageDisabled, validMessages],
-  );
-  const enabledParticipants = React.useMemo(
-    () => positionedParticipants.filter((participant) => !getParticipantDisabled?.(participant)),
-    [getParticipantDisabled, positionedParticipants],
-  );
-  const effectiveFocusedMessageId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledMessages.find(
-          (message) =>
-            message.id ===
-            (focusedMessageId !== undefined ? focusedMessageId : internalFocusedMessageId),
-        )?.id ??
-        enabledMessages[0]?.id ??
-        null)
-      : null;
-  const effectiveFocusedParticipantId =
-    resolvedKeyboardMode === "nodes"
-      ? (enabledParticipants.find(
-          (participant) =>
-            participant.id ===
-            (focusedParticipantId !== undefined
-              ? focusedParticipantId
-              : internalFocusedParticipantId),
-        )?.id ??
-        enabledParticipants[0]?.id ??
-        null)
-      : null;
+  const messageFocus = useDiagramItemFocus({
+    items: validMessages,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedMessageId,
+    defaultFocusedId: defaultFocusedMessageId,
+    selectedId: selectedMessageId,
+    isItemDisabled: getMessageDisabled,
+    reportDisabledFocus: true,
+    getNextItem: getAdjacentMessage,
+    onSelect: onMessageSelect,
+  });
+  const participantFocus = useDiagramItemFocus({
+    items: positionedParticipants,
+    enabled: resolvedKeyboardMode === "nodes",
+    focusedId: focusedParticipantId,
+    defaultFocusedId: defaultFocusedParticipantId,
+    selectedId: selectedParticipantId,
+    isItemDisabled: getParticipantDisabled,
+    reportDisabledFocus: true,
+    getNextItem: getAdjacentParticipant,
+    onSelect: onParticipantSelect,
+  });
   const messageY = React.useMemo(
     () =>
       new Map(
@@ -308,235 +296,105 @@ function SequenceDiagram({
     renderEdgeInspector,
     padding,
   });
-  const setScrollAreaElement = React.useCallback(
-    (element: HTMLDivElement | null) => {
-      setCanvasSettingsScrollAreaElement(element);
-      interaction.setScrollAreaElement(element);
-    },
-    [interaction, setCanvasSettingsScrollAreaElement],
-  );
   const markerId = `sequence-diagram-arrow-${markerPrefix}`;
 
   return (
-    <figure
-      data-slot="sequence-diagram"
-      className={cn(
-        "grid min-w-0 gap-2 overflow-hidden rounded-md border bg-card text-card-foreground",
-        className,
-      )}
-      {...props}
-    >
-      <div
-        ref={setScrollAreaElement}
-        data-slot="sequence-diagram-scroll-area"
-        role="region"
-        aria-label={`${ariaLabel} scroll area`}
-        className="relative overflow-auto"
+    <DiagramFigure diagram="sequence-diagram" caption={caption} className={className} {...props}>
+      <DiagramCanvas
+        diagram="sequence-diagram"
+        ariaLabel={ariaLabel}
+        interactive={Boolean(
+          onMessageSelect || onParticipantSelect || messageActions || participantActions,
+        )}
+        canvasStyle={canvasStyle}
+        interaction={interaction}
+        settings={canvasSettings}
       >
-        <button type="button" className="sr-only">
-          Focus sequence diagram scroll area
-        </button>
-        <svg
-          {...canvasSettingsSvgProps}
-          data-slot="sequence-diagram-svg"
-          role={
-            onMessageSelect || onParticipantSelect || messageActions || participantActions
-              ? "group"
-              : "img"
-          }
-          aria-label={ariaLabel}
-          viewBox={interaction.viewBox}
-          style={canvasStyle}
-          className={cn(
-            "block min-h-80 w-full min-w-160 text-foreground",
-            diagramCanvasLabelVisibilityClass,
-          )}
-          {...interaction.svgProps}
-        >
-          <defs>
-            <marker
-              id={markerId}
-              markerWidth="10"
-              markerHeight="10"
-              markerUnits="userSpaceOnUse"
-              refX="10"
-              refY="5"
-              orient="auto-start-reverse"
-              viewBox="0 0 10 10"
-            >
-              <path d="M 0 0 L 10 5 L 0 10 z" className="fill-current text-muted-foreground" />
-            </marker>
-          </defs>
-          {positionedParticipants.length ? (
-            <>
-              <g data-slot="sequence-diagram-participants">
-                {positionedParticipants.map((participant) => (
-                  <ParticipantShape
-                    key={participant.id}
-                    participant={participant}
-                    height={height}
-                    selected={selectedParticipantId === participant.id}
-                    focused={effectiveFocusedParticipantId === participant.id}
-                    disabled={Boolean(getParticipantDisabled?.(participant))}
-                    keyboardMode={resolvedKeyboardMode}
-                    actions={
-                      typeof participantActions === "function"
-                        ? participantActions(participant)
-                        : (participantActions ?? [])
-                    }
-                    onParticipantSelect={onParticipantSelect}
-                    onParticipantActionSelect={onParticipantActionSelect}
-                    onParticipantFocus={(item) => {
-                      if (focusedParticipantId === undefined) {
-                        setInternalFocusedParticipantId(item.id);
-                      }
-                    }}
-                    onParticipantKeyDown={(event, item) => {
-                      if (resolvedKeyboardMode === "none" || getParticipantDisabled?.(item)) {
-                        return;
-                      }
-                      if (isActivationKey(event)) {
-                        event.preventDefault();
-                        onParticipantSelect?.(item);
-                        return;
-                      }
-                      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
-                        return;
-                      }
-                      event.preventDefault();
-                      const index = enabledParticipants.findIndex(
-                        (participantItem) => participantItem.id === item.id,
-                      );
-                      const next =
-                        event.key === "ArrowRight"
-                          ? enabledParticipants[Math.min(enabledParticipants.length - 1, index + 1)]
-                          : enabledParticipants[Math.max(0, index - 1)];
-                      if (next) {
-                        if (focusedParticipantId === undefined) {
-                          setInternalFocusedParticipantId(next.id);
-                        }
-                        queueMicrotask(() => participantRefs.current.get(next.id)?.focus());
-                      }
-                    }}
-                    setParticipantRef={(participantId, element) => {
-                      if (element) {
-                        participantRefs.current.set(participantId, element);
-                      } else {
-                        participantRefs.current.delete(participantId);
-                      }
-                      interaction.setNodeElement(participantId, element);
-                    }}
-                    highlightState={interaction.getNodeHighlightState(participant.id)}
-                    interactionProps={interaction.getNodeInteractionProps(participant.id)}
-                  />
-                ))}
-              </g>
-              <g data-slot="sequence-diagram-activations">
-                {activations.map((activation) => (
-                  <ActivationShape
-                    key={activation.id}
-                    activation={activation}
-                    participants={participantMap}
-                    messageY={messageY}
-                  />
-                ))}
-              </g>
-              <g data-slot="sequence-diagram-messages">
-                {validMessages.map((message) => (
-                  <MessageShape
-                    key={message.id}
-                    message={message}
-                    participants={participantMap}
-                    y={messageY.get(message.id) ?? HEADER_HEIGHT}
-                    markerId={markerId}
-                    selected={selectedMessageId === message.id}
-                    focused={effectiveFocusedMessageId === message.id}
-                    disabled={Boolean(getMessageDisabled?.(message))}
-                    keyboardMode={resolvedKeyboardMode}
-                    actions={
-                      typeof messageActions === "function"
-                        ? messageActions(message)
-                        : (messageActions ?? [])
-                    }
-                    onMessageSelect={onMessageSelect}
-                    onMessageActionSelect={onMessageActionSelect}
-                    onMessageFocus={(item) => {
-                      if (focusedMessageId === undefined) {
-                        setInternalFocusedMessageId(item.id);
-                      }
-                    }}
-                    onMessageKeyDown={(event, item) => {
-                      if (resolvedKeyboardMode === "none" || getMessageDisabled?.(item)) {
-                        return;
-                      }
-                      if (isActivationKey(event)) {
-                        event.preventDefault();
-                        onMessageSelect?.(item);
-                        return;
-                      }
-                      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
-                        return;
-                      }
-                      event.preventDefault();
-                      const index = enabledMessages.findIndex(
-                        (messageItem) => messageItem.id === item.id,
-                      );
-                      const next =
-                        event.key === "ArrowDown"
-                          ? enabledMessages[Math.min(enabledMessages.length - 1, index + 1)]
-                          : enabledMessages[Math.max(0, index - 1)];
-                      if (next) {
-                        if (focusedMessageId === undefined) {
-                          setInternalFocusedMessageId(next.id);
-                        }
-                        queueMicrotask(() => messageRefs.current.get(next.id)?.focus());
-                      }
-                    }}
-                    setMessageRef={(messageId, element) => {
-                      if (element) {
-                        messageRefs.current.set(messageId, element);
-                      } else {
-                        messageRefs.current.delete(messageId);
-                      }
-                    }}
-                    highlightState={interaction.getEdgeHighlightState(message.id)}
-                    interactionProps={interaction.getEdgeInteractionProps(message.id)}
-                  />
-                ))}
-              </g>
-              <g data-slot="sequence-diagram-notes">
-                {notes.map((note, index) => (
-                  <NoteShape
-                    key={note.id}
-                    note={note}
-                    participants={participantMap}
-                    messageY={messageY}
-                    fallbackY={TOP_PADDING + HEADER_HEIGHT + 24 + index * 56}
-                  />
-                ))}
-              </g>
-            </>
-          ) : (
-            <text
-              x={width / 2}
-              y={height / 2}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              className="fill-muted-foreground text-sm"
-            >
-              {emptyMessage}
-            </text>
-          )}
-        </svg>
-        {interaction.overlay}
-        {canvasSettingsMenu}
-      </div>
-      {caption ? (
-        <figcaption className="border-t px-3 py-2 text-xs leading-5 text-muted-foreground">
-          {caption}
-        </figcaption>
-      ) : null}
-    </figure>
+        <DiagramArrowMarker id={markerId} />
+        {positionedParticipants.length ? (
+          <>
+            <g data-slot="sequence-diagram-participants">
+              {positionedParticipants.map((participant) => (
+                <ParticipantShape
+                  key={participant.id}
+                  participant={participant}
+                  height={height}
+                  selected={selectedParticipantId === participant.id}
+                  focused={participantFocus.effectiveFocusedId === participant.id}
+                  disabled={Boolean(getParticipantDisabled?.(participant))}
+                  keyboardMode={resolvedKeyboardMode}
+                  actions={
+                    typeof participantActions === "function"
+                      ? participantActions(participant)
+                      : (participantActions ?? [])
+                  }
+                  onParticipantSelect={onParticipantSelect}
+                  onParticipantActionSelect={onParticipantActionSelect}
+                  onParticipantFocus={participantFocus.handleItemFocus}
+                  onParticipantKeyDown={participantFocus.handleItemKeyDown}
+                  setParticipantRef={(participantId, element) => {
+                    participantFocus.setItemElement(participantId, element);
+                    interaction.setNodeElement(participantId, element);
+                  }}
+                  highlightState={interaction.getNodeHighlightState(participant.id)}
+                  interactionProps={interaction.getNodeInteractionProps(participant.id)}
+                />
+              ))}
+            </g>
+            <g data-slot="sequence-diagram-activations">
+              {activations.map((activation) => (
+                <ActivationShape
+                  key={activation.id}
+                  activation={activation}
+                  participants={participantMap}
+                  messageY={messageY}
+                />
+              ))}
+            </g>
+            <g data-slot="sequence-diagram-messages">
+              {validMessages.map((message) => (
+                <MessageShape
+                  key={message.id}
+                  message={message}
+                  participants={participantMap}
+                  y={messageY.get(message.id) ?? HEADER_HEIGHT}
+                  markerId={markerId}
+                  selected={selectedMessageId === message.id}
+                  focused={messageFocus.effectiveFocusedId === message.id}
+                  disabled={Boolean(getMessageDisabled?.(message))}
+                  keyboardMode={resolvedKeyboardMode}
+                  actions={
+                    typeof messageActions === "function"
+                      ? messageActions(message)
+                      : (messageActions ?? [])
+                  }
+                  onMessageSelect={onMessageSelect}
+                  onMessageActionSelect={onMessageActionSelect}
+                  onMessageFocus={messageFocus.handleItemFocus}
+                  onMessageKeyDown={messageFocus.handleItemKeyDown}
+                  setMessageRef={messageFocus.setItemElement}
+                  highlightState={interaction.getEdgeHighlightState(message.id)}
+                  interactionProps={interaction.getEdgeInteractionProps(message.id)}
+                />
+              ))}
+            </g>
+            <g data-slot="sequence-diagram-notes">
+              {notes.map((note, index) => (
+                <NoteShape
+                  key={note.id}
+                  note={note}
+                  participants={participantMap}
+                  messageY={messageY}
+                  fallbackY={TOP_PADDING + HEADER_HEIGHT + 24 + index * 56}
+                />
+              ))}
+            </g>
+          </>
+        ) : (
+          <DiagramEmptyText bounds={bounds}>{emptyMessage}</DiagramEmptyText>
+        )}
+      </DiagramCanvas>
+    </DiagramFigure>
   );
 }
 
@@ -713,8 +571,6 @@ function MessageShape({
 
   const x1 = from.x + from.width / 2;
   const x2 = to.x + to.width / 2;
-  const direction = message.direction ?? "forward";
-  const markerUrl = `url(#${markerId})`;
 
   return (
     <g
@@ -785,8 +641,7 @@ function MessageShape({
         className={
           message.kind === "event" ? defaultEdgeToneClasses.success : defaultEdgeToneClasses.default
         }
-        markerStart={direction === "backward" || direction === "both" ? markerUrl : undefined}
-        markerEnd={direction === "forward" || direction === "both" ? markerUrl : undefined}
+        {...getArrowMarkerProps(message.direction, markerId)}
       />
       <foreignObject
         data-diagram-label="true"
@@ -838,24 +693,15 @@ function SequenceActions<
     <foreignObject x={x} y={y} width={actions.length * 32} height={28}>
       <div className="flex gap-1">
         {actions.map((action) => (
-          <button
+          <DiagramActionButton
             key={action.id}
-            type="button"
             data-slot="sequence-diagram-action"
             data-action-id={action.id}
-            disabled={action.disabled}
-            aria-label={getReactNodeAccessibleName(action.label, action.id)}
-            className={cn(
-              "inline-flex size-7 items-center justify-center rounded-sm border bg-background/90 text-xs font-medium shadow-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
-              action.destructive && "text-destructive",
-            )}
-            onClick={(event) => {
-              event.stopPropagation();
+            action={action}
+            onAction={() => {
               onAction(action);
             }}
-          >
-            {action.icon ?? action.label}
-          </button>
+          />
         ))}
       </div>
     </foreignObject>

@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 
-const host = "127.0.0.1";
-const port = "41736";
-const site = `http://${host}:${port}`;
+import { examplesServer } from "./local-servers.ts";
+
+const { host, port, url: site } = examplesServer;
 
 await run("bun", [
   "run",

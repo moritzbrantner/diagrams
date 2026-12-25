@@ -157,6 +157,13 @@ Run the local example page for experimentation:
 bun run dev
 ```
 
+The page is served on `127.0.0.1:5173` and `bun run storybook` on `127.0.0.1:6006`, so only this
+machine can open them. To test from a phone or another computer, listen on all interfaces:
+
+```sh
+bun run dev --host 0.0.0.0
+```
+
 Build the same page for GitHub Pages:
 
 ```sh

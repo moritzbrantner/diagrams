@@ -1,12 +1,11 @@
 import * as React from "react";
 
+import { getRouteLabelPoint, routeDiagramEdges } from "../diagram-edge-routes";
 import {
   getDiagramCanvasStyle,
   getSpatialBounds,
   useDiagramCanvasInteractions,
 } from "../diagram-utils";
-
-import { getDependencyGraphEdgeRoute } from "./layout";
 
 import type { DependencyGraphEdge, DependencyGraphProps, RenderDependencyGraphNode } from "./types";
 
@@ -60,23 +59,7 @@ export function useDependencyGraphCanvas({
   validEdges: readonly DependencyGraphEdge[];
 }) {
   const edgeRoutes = React.useMemo(
-    () =>
-      validEdges.flatMap((edge, index) => {
-        const source = nodeMap.get(edge.source);
-        const target = nodeMap.get(edge.target);
-
-        if (!source || !target) {
-          return [];
-        }
-
-        return [
-          {
-            edge,
-            edgeIndex: index,
-            route: getDependencyGraphEdgeRoute(edge, source, target, index, positionedNodes),
-          },
-        ];
-      }),
+    () => routeDiagramEdges(validEdges, nodeMap, positionedNodes),
     [nodeMap, positionedNodes, validEdges],
   );
   const routePoints = edgeRoutes.flatMap(({ route }) => route.points);
@@ -106,8 +89,7 @@ export function useDependencyGraphCanvas({
         label: edge.label,
         kind: edge.kind,
         direction: edge.direction,
-        labelPoint:
-          route.labelPoint ?? route.points[Math.floor(route.points.length / 2)] ?? route.points[0],
+        labelPoint: getRouteLabelPoint(route),
       })),
     [edgeRoutes],
   );

@@ -145,11 +145,6 @@ export type PositionedDependencyGraphPart = {
   };
 };
 
-export type DependencyGraphEdgeRoute = {
-  points: readonly DiagramPoint[];
-  labelPoint?: DiagramPoint;
-};
-
 export type RenderDependencyGraphEdge = DependencyGraphEdge & {
   source: string;
   target: string;
