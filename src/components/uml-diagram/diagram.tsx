@@ -19,11 +19,8 @@ import { renderDefaultUmlNode } from "./node-shape";
 
 import type { PositionedUmlDiagramNode, UmlDiagramMarkerIds, UmlDiagramProps } from "./types";
 
-const nodeInteractionClasses = {
-  selectable: "cursor-pointer focus-visible:[&_[data-slot='uml-diagram-node-focus']]:stroke-ring",
-  highlight:
-    "transition-opacity data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:opacity-25 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-ring/60",
-};
+const nodeHighlightClass =
+  "transition-opacity data-[highlight-state=related]:opacity-100 data-[disabled=true]:data-[highlight-state=related]:opacity-60 data-[highlight-state=dimmed]:opacity-25 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-2 data-[highlight-state=active]:[&_[data-slot='uml-diagram-node']>div]:ring-ring/60";
 
 export function UmlDiagram({
   nodes,
@@ -203,10 +200,9 @@ export function UmlDiagram({
                   item={node}
                   slot="uml-diagram-node"
                   idAttribute="data-node-id"
-                  classNames={nodeInteractionClasses}
+                  highlightClass={nodeHighlightClass}
                   nameFromContent={false}
                   actionPlacement={nodeActionPlacement}
-                  mergeActionClassNames
                   selected={selectedNodeId === node.id}
                   focused={focus.effectiveFocusedId === node.id}
                   disabled={Boolean(getNodeDisabled?.(node))}

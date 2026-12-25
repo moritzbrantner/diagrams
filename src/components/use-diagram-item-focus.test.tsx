@@ -69,18 +69,13 @@ describe("useDiagramItemFocus", () => {
     expect(fireEvent.keyDown(screen.getByRole("button", { name: "a" }), { key: "x" })).toBe(true);
   });
 
-  test("reports pointer focus on a disabled item only when asked to", () => {
+  test("does not report pointer focus on a disabled item", () => {
     const onFocusedItemChange = vi.fn();
-    const { rerender } = render(
-      <ItemList disabledId="b" onFocusedItemChange={onFocusedItemChange} />,
-    );
+    render(<ItemList disabledId="b" onFocusedItemChange={onFocusedItemChange} />);
 
     fireEvent.focus(screen.getByRole("button", { name: "b" }));
     expect(onFocusedItemChange).not.toHaveBeenCalled();
-    rerender(
-      <ItemList disabledId="b" reportDisabledFocus onFocusedItemChange={onFocusedItemChange} />,
-    );
-    fireEvent.focus(screen.getByRole("button", { name: "b" }));
-    expect(onFocusedItemChange).toHaveBeenCalledExactlyOnceWith({ id: "b" });
+    fireEvent.focus(screen.getByRole("button", { name: "a" }));
+    expect(onFocusedItemChange).toHaveBeenCalledExactlyOnceWith({ id: "a" });
   });
 });

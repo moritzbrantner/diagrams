@@ -25,8 +25,6 @@ type DiagramItemFocusOptions<TItem extends { id: string }> = {
   defaultFocusedId?: string | null;
   selectedId?: string | null;
   isItemDisabled?: (item: TItem) => boolean;
-  /** Diagrams with a linear item order also report pointer focus on a disabled item. */
-  reportDisabledFocus?: boolean;
   getNextItem: GetNextItem<TItem>;
   onFocusedItemChange?: (item: TItem) => void;
   onSelect?: (item: TItem) => void;
@@ -45,7 +43,6 @@ export function useDiagramItemFocus<TItem extends { id: string }>({
   defaultFocusedId,
   selectedId,
   isItemDisabled,
-  reportDisabledFocus = false,
   getNextItem,
   onFocusedItemChange,
   onSelect,
@@ -86,7 +83,7 @@ export function useDiagramItemFocus<TItem extends { id: string }>({
   }
 
   function handleItemFocus(item: TItem) {
-    if (reportDisabledFocus || !isItemDisabled?.(item)) {
+    if (!isItemDisabled?.(item)) {
       moveFocusState(item);
     }
   }

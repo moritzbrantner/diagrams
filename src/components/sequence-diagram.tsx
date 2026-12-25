@@ -202,7 +202,6 @@ function SequenceDiagram({
     defaultFocusedId: defaultFocusedMessageId,
     selectedId: selectedMessageId,
     isItemDisabled: getMessageDisabled,
-    reportDisabledFocus: true,
     getNextItem: getAdjacentMessage,
     onSelect: onMessageSelect,
   });
@@ -213,7 +212,6 @@ function SequenceDiagram({
     defaultFocusedId: defaultFocusedParticipantId,
     selectedId: selectedParticipantId,
     isItemDisabled: getParticipantDisabled,
-    reportDisabledFocus: true,
     getNextItem: getAdjacentParticipant,
     onSelect: onParticipantSelect,
   });
