@@ -63,7 +63,7 @@ export function DiagramCanvas({
   svgClassName?: string;
   interaction: Pick<
     ReturnType<typeof useDiagramCanvasInteractions>,
-    "overlay" | "setScrollAreaElement" | "svgProps" | "viewBox"
+    "overlay" | "setScrollAreaElement" | "svgProps" | "touchAction" | "viewBox"
   >;
   settings?: ReturnType<typeof useDiagramCanvasSettings>;
   /** For diagrams whose scroll area is the tab stop itself, instead of a hidden button in it. */
@@ -86,7 +86,7 @@ export function DiagramCanvas({
       data-slot={`${diagram}-scroll-area`}
       role="region"
       aria-label={`${ariaLabel} scroll area`}
-      className="relative overflow-auto"
+      className="relative overflow-auto has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring has-[>button:focus-visible]:ring-inset"
       {...scrollAreaProps}
     >
       {scrollAreaProps ? null : (
@@ -94,19 +94,19 @@ export function DiagramCanvas({
           {`Focus ${diagram.replaceAll("-", " ")} scroll area`}
         </button>
       )}
+      {interaction.overlay}
       <svg
         {...settings?.svgProps}
         data-slot={`${diagram}-svg`}
         role={interactive ? "group" : "img"}
         aria-label={ariaLabel}
         viewBox={interaction.viewBox}
-        style={canvasStyle}
+        style={{ ...canvasStyle, touchAction: interaction.touchAction }}
         className={cn(svgClassName, settings && diagramCanvasLabelVisibilityClass)}
         {...interaction.svgProps}
       >
         {children}
       </svg>
-      {interaction.overlay}
       {settings?.menu}
     </div>
   );

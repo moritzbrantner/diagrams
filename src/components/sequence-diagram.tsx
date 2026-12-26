@@ -648,7 +648,7 @@ function MessageShape({
         width={180}
         height={38}
       >
-        <div className="grid rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+        <div className="mx-auto grid w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
           <span className="font-medium text-foreground">{message.label}</span>
           {message.description ? <span>{message.description}</span> : null}
         </div>

@@ -367,7 +367,7 @@ function TransitionShape({
           width={164}
           height={52}
         >
-          <div className="grid rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+          <div className="mx-auto grid w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {transition.event ? (
               <span className="font-medium text-foreground">{transition.event}</span>
             ) : null}

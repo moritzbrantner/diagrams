@@ -333,7 +333,6 @@ function RelationshipMap({
                   slot="relationship-map-node"
                   idAttribute="data-node-id"
                   highlightClass={nodeHighlightClass}
-                  nameFromContent={false}
                   selected={selectedNodeId === node.id}
                   focused={focus.effectiveFocusedId === node.id}
                   disabled={Boolean(getNodeDisabled?.(node))}
@@ -420,7 +419,7 @@ function RelationshipMapEdgeShape({
           width="140"
           height="32"
         >
-          <div className="inline-flex max-w-36 rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+          <div className="mx-auto flex w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {edge.label}
           </div>
         </foreignObject>

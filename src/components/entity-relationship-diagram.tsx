@@ -261,7 +261,14 @@ function EntityRelationshipDiagram({
       <DiagramCanvas
         diagram="entity-relationship-diagram"
         ariaLabel={ariaLabel}
-        interactive={Boolean(onEntitySelect || entityActions || onFieldSelect)}
+        interactive={Boolean(
+          onEntitySelect ||
+          entityActions ||
+          onFieldSelect ||
+          onCollapsedEntityIdsChange ||
+          collapsedEntityIds ||
+          defaultCollapsedEntityIds,
+        )}
         canvasStyle={canvasStyle}
         interaction={interaction}
         settings={canvasSettings}
@@ -316,7 +323,7 @@ function EntityRelationshipDiagram({
                   {onCollapsedEntityIdsChange || collapsedEntityIds || defaultCollapsedEntityIds ? (
                     <DiagramSvgToggleButton
                       slot="entity-relationship-diagram-entity-action"
-                      ariaLabel={`${internalCollapsedEntityIds.has(entity.id) ? "Expand" : "Collapse"} entity`}
+                      ariaLabel={`${internalCollapsedEntityIds.has(entity.id) ? "Show" : "Hide"} ${getReactNodeAccessibleName(entity.name, entity.id)}`}
                       x={entity.x + entity.width - 64}
                       y={entity.y + 8}
                       width={56}
@@ -399,7 +406,7 @@ function RelationShape({
           width={140}
           height={32}
         >
-          <div className="inline-flex max-w-36 rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+          <div className="mx-auto flex w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {relation.label}
           </div>
         </foreignObject>

@@ -72,7 +72,11 @@ type PositionedTimelineItem = TimelineDiagramItem & {
 
 const TIMELINE_WIDTH = 760;
 const TIMELINE_HEIGHT = 220;
-const TIMELINE_PADDING = 56;
+const TIMELINE_PADDING = 88;
+const TIMELINE_AXIS_Y = 110;
+/** Distance from the axis to the center of a card, which leaves room for the marker. */
+const TIMELINE_CARD_OFFSET = 60;
+const TIMELINE_CARD_HEIGHT = 92;
 
 const getAdjacentItem = stepThroughItems({
   next: ["ArrowRight", "ArrowDown"],
@@ -133,7 +137,7 @@ function TimelineDiagram({
         x:
           TIMELINE_PADDING +
           ((timestamp - minDate) / span) * (TIMELINE_WIDTH - TIMELINE_PADDING * 2),
-        y: index % 2 === 0 ? 76 : 148,
+        y: TIMELINE_AXIS_Y + (index % 2 === 0 ? -TIMELINE_CARD_OFFSET : TIMELINE_CARD_OFFSET),
       }));
   }, [endDate, items, startDate, visibleRange]);
   const resolvedKeyboardMode = keyboardMode ?? (onItemSelect || itemActions ? "nodes" : "none");
@@ -162,7 +166,12 @@ function TimelineDiagram({
       id: item.id,
       item,
       label: item.label,
-      bounds: { x: item.x - 80, y: item.y - 44, width: 160, height: 88 },
+      bounds: {
+        x: item.x - 82,
+        y: item.y - TIMELINE_CARD_HEIGHT / 2,
+        width: 164,
+        height: TIMELINE_CARD_HEIGHT,
+      },
     })),
     edges: [],
     padding: 0,
@@ -214,8 +223,8 @@ function TimelineDiagram({
             data-slot="timeline-diagram-axis"
             x1={TIMELINE_PADDING}
             x2={TIMELINE_WIDTH - TIMELINE_PADDING}
-            y1={112}
-            y2={112}
+            y1={TIMELINE_AXIS_Y}
+            y2={TIMELINE_AXIS_Y}
             strokeWidth={2}
             className={defaultEdgeToneClasses.muted}
           />
@@ -282,6 +291,9 @@ function TimelineHorizontalItem({
   onItemKeyDown,
   setItemRef,
 }: TimelineItemProps) {
+  const above = item.y < TIMELINE_AXIS_Y;
+  const cardTop = item.y - TIMELINE_CARD_HEIGHT / 2;
+
   return (
     <g
       data-slot="timeline-diagram-marker"
@@ -303,9 +315,9 @@ function TimelineHorizontalItem({
       {selected || focused ? (
         <rect
           x={item.x - 90}
-          y={item.y - 54}
+          y={cardTop - 4}
           width={180}
-          height={104}
+          height={TIMELINE_CARD_HEIGHT + 8}
           rx={10}
           className={cn("fill-transparent stroke-2", selected ? "stroke-primary" : "stroke-ring")}
         />
@@ -313,14 +325,14 @@ function TimelineHorizontalItem({
       <line
         x1={item.x}
         x2={item.x}
-        y1={112}
-        y2={item.y}
+        y1={TIMELINE_AXIS_Y}
+        y2={above ? cardTop + TIMELINE_CARD_HEIGHT : cardTop}
         strokeWidth={1.5}
         className={defaultEdgeToneClasses[item.tone ?? "default"]}
       />
       <circle
         cx={item.x}
-        cy={112}
+        cy={TIMELINE_AXIS_Y}
         r={6}
         className={cn(
           "stroke-2",
@@ -329,18 +341,20 @@ function TimelineHorizontalItem({
             : "fill-background stroke-primary",
         )}
       />
-      <foreignObject x={item.x - 82} y={item.y - 48} width={164} height={92}>
-        <div
-          data-slot="timeline-diagram-item"
-          data-tone={item.tone ?? "default"}
-          className={cn(
-            "grid max-h-[88px] gap-1 overflow-hidden rounded-md border p-2 text-xs",
-            defaultToneClasses[item.tone ?? "default"],
-          )}
-        >
-          <div className="font-medium leading-4">{item.label}</div>
-          <div className="text-muted-foreground">{formatDate(item.timestamp)}</div>
-          {item.meta ? <div className="text-muted-foreground">{item.meta}</div> : null}
+      <foreignObject x={item.x - 82} y={cardTop} width={164} height={TIMELINE_CARD_HEIGHT}>
+        <div className={cn("flex size-full flex-col", above && "justify-end")}>
+          <div
+            data-slot="timeline-diagram-item"
+            data-tone={item.tone ?? "default"}
+            className={cn(
+              "grid max-h-full gap-1 overflow-hidden rounded-md border p-2 text-xs",
+              defaultToneClasses[item.tone ?? "default"],
+            )}
+          >
+            <div className="font-medium leading-4">{item.label}</div>
+            <div className="text-muted-foreground">{formatDate(item.timestamp)}</div>
+            {item.meta ? <div className="text-muted-foreground">{item.meta}</div> : null}
+          </div>
         </div>
       </foreignObject>
       {actions.length ? (

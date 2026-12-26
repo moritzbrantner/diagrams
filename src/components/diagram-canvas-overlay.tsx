@@ -97,7 +97,7 @@ export function DiagramCanvasInteractionOverlay<TNode, TEdge>({
       {showControls ? (
         <div
           data-slot="diagram-canvas-interaction-overlay"
-          className="absolute right-2 top-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1"
+          className="sticky left-0 z-10 flex w-full items-center justify-end gap-1 px-2 pt-2"
         >
           {features.search && effectiveSearchOpen ? (
             <div className="flex min-w-0 items-center gap-1 rounded-sm border bg-background/90 p-1 shadow-sm">

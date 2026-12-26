@@ -29,6 +29,7 @@ Useful commands:
 - `bun run build:examples`
 - `bun run pack:check`
 - `bun run test:e2e`
+- `bun run previews` redraws the gallery previews after an example or the look of a diagram changes
 - `bun run verify`
 
 Run `bun run format` before committing formatting-only fixes.

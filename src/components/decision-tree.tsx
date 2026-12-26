@@ -345,7 +345,7 @@ function DecisionTree({
                         slot="decision-tree-node-action"
                         ariaLabel={`${internalExpandedNodeIds.has(node.id) ? "Hide" : "Show"} ${getReactNodeAccessibleName(node.label, node.id)}`}
                         x={node.x + node.width - 64}
-                        y={node.y + 8}
+                        y={node.y - 14}
                         width={56}
                         onToggle={() => toggleExpanded(node, !internalExpandedNodeIds.has(node.id))}
                       >
@@ -437,7 +437,7 @@ function DecisionEdgeShape({
           width={108}
           height={30}
         >
-          <div className="flex items-center justify-center gap-1 rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
+          <div className="mx-auto flex w-fit max-w-full items-center justify-center gap-1 rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {edge.label}
             {resolvedActions.map((action) => (
               <button

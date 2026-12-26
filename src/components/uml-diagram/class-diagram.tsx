@@ -10,9 +10,9 @@ import type {
   UmlDiagramNode,
 } from "./types";
 
-const UML_CLASS_ROW_HEIGHT = 22;
-const UML_CLASS_HEADER_HEIGHT = 48;
-const UML_CLASS_SECTION_PADDING = 18;
+const UML_CLASS_ROW_HEIGHT = 20;
+const UML_CLASS_HEADER_HEIGHT = 52;
+const UML_CLASS_SECTION_PADDING = 34;
 
 export function UmlClassDiagram({
   classes,

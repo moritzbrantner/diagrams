@@ -8,21 +8,21 @@ import {
 } from "./testing/playwright";
 
 const diagramExpectations = {
-  "architecture-diagram": { role: "group", name: "Service architecture diagram" },
+  "architecture-diagram": { role: "group", name: "Online shop architecture" },
   "decision-tree": { role: "group", name: "Release decision tree" },
   "dependency-graph": { role: "group", name: "Package dependency graph" },
-  "entity-relationship-diagram": { role: "img", name: "Order entity relationship diagram" },
-  "gantt-chart": { role: "img", name: "Release Gantt chart" },
-  "journey-map": { role: "grid", name: "Adoption journey map" },
-  "mind-map": { role: "img", name: "Diagram mind map" },
-  "org-chart": { role: "treeitem", name: /Program owner/ },
+  "entity-relationship-diagram": { role: "img", name: "Shop database tables" },
+  "gantt-chart": { role: "img", name: "Website relaunch schedule" },
+  "journey-map": { role: "grid", name: "Bike purchase journey" },
+  "mind-map": { role: "group", name: "Summer trip mind map" },
+  "org-chart": { role: "treeitem", name: /Festival lead/ },
   "process-map": { role: "list" },
-  "relationship-map": { role: "img", name: "Release relationship map" },
-  "sequence-diagram": { role: "group", name: "Release sequence diagram" },
-  "state-machine-diagram": { role: "img", name: "Release state machine diagram" },
-  "swimlane-diagram": { role: "img", name: "Release swimlane diagram" },
-  "timeline-diagram": { role: "img", name: "Release timeline diagram" },
-  "uml-diagram": { role: "img", name: "Service dependency UML diagram" },
+  "relationship-map": { role: "group", name: "Park renewal relationship map" },
+  "sequence-diagram": { role: "group", name: "Checkout sequence diagram" },
+  "state-machine-diagram": { role: "group", name: "Article state machine diagram" },
+  "swimlane-diagram": { role: "img", name: "Refund swimlane diagram" },
+  "timeline-diagram": { role: "img", name: "Conference timeline" },
+  "uml-diagram": { role: "img", name: "Order class diagram" },
 } as const;
 
 for (const diagramPage of diagramPages) {
@@ -36,7 +36,9 @@ for (const diagramPage of diagramPages) {
     if ("name" in expectation) {
       await expect(page.getByRole(expectation.role, { name: expectation.name })).toBeVisible();
     } else {
-      await expect(page.getByRole(expectation.role)).toBeVisible();
+      await expect(
+        page.getByTestId("process-map-example").locator("[data-slot='process-map-track']"),
+      ).toBeVisible();
     }
 
     await expectNoInvalidSvgGeometry(page);

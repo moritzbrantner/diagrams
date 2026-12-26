@@ -371,6 +371,8 @@ export function useDiagramCanvasInteractions<TNode, TEdge>({
     onFocusedSearchResultChange?.(null);
   }, [highlightedElement, onFocusedSearchResultChange, setQuery]);
 
+  const isZoomedIn = features.viewport && currentViewport.width < fittedViewport.width - 0.5;
+
   const svgProps = {
     ref: (element: SVGSVGElement | null) => {
       svgRef.current = element;
@@ -417,7 +419,12 @@ export function useDiagramCanvasInteractions<TNode, TEdge>({
         return;
       }
 
-      if (!isSpacePressedRef.current && event.target !== event.currentTarget) {
+      // At the fitted size a swipe scrolls the frame or the page. Only a zoomed-in canvas takes it.
+      if (event.pointerType === "touch") {
+        if (!isZoomedIn) {
+          return;
+        }
+      } else if (!isSpacePressedRef.current && event.target !== event.currentTarget) {
         return;
       }
 
@@ -455,6 +462,10 @@ export function useDiagramCanvasInteractions<TNode, TEdge>({
       panStartRef.current = null;
       event.currentTarget.releasePointerCapture(event.pointerId);
     },
+    onPointerCancel: () => {
+      isPanningRef.current = false;
+      panStartRef.current = null;
+    },
     onKeyDown: (event: React.KeyboardEvent<SVGSVGElement>) => {
       if (!features.viewport) {
         return;
@@ -479,6 +490,7 @@ export function useDiagramCanvasInteractions<TNode, TEdge>({
   return {
     viewport: visualViewport,
     viewBox: `${visualViewport.x} ${visualViewport.y} ${visualViewport.width} ${visualViewport.height}`,
+    touchAction: isZoomedIn ? ("none" as const) : undefined,
     setScrollAreaElement,
     setNodeElement,
     svgProps: features.enabled ? svgProps : {},
