@@ -95,7 +95,7 @@ jobs:
       actions: read
       contents: read
       packages: read
-    uses: moritzbrantner/reusable-workflows/.github/workflows/build-artifact.yml@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+    uses: moritzbrantner/reusable-workflows/.github/workflows/build-artifact.yml@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
     secrets: inherit
     with:
       source_sha: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -244,7 +244,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Consume verified compiled package
-        uses: moritzbrantner/reusable-workflows/.github/actions/consume-build-artifact@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+        uses: moritzbrantner/reusable-workflows/.github/actions/consume-build-artifact@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
         with:
           producer_run_id: ${{ needs.build-package.outputs.producer_run_id }}
           receipt_artifact_name: ${{ needs.build-package.outputs.receipt_artifact_name }}
@@ -307,7 +307,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Consume verified compiled package
-        uses: moritzbrantner/reusable-workflows/.github/actions/consume-build-artifact@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+        uses: moritzbrantner/reusable-workflows/.github/actions/consume-build-artifact@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
         with:
           producer_run_id: ${{ needs.build-package.outputs.producer_run_id }}
           receipt_artifact_name: ${{ needs.build-package.outputs.receipt_artifact_name }}
@@ -383,7 +383,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Consume verified compiled package
-        uses: moritzbrantner/reusable-workflows/.github/actions/consume-build-artifact@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+        uses: moritzbrantner/reusable-workflows/.github/actions/consume-build-artifact@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
         with:
           producer_run_id: ${{ needs.build-package.outputs.producer_run_id }}
           receipt_artifact_name: ${{ needs.build-package.outputs.receipt_artifact_name }}
@@ -428,7 +428,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@805e17fed9fd6ebe1fbe22a818bfc7c9209b735f # main
+      - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@2e5f88197cc3066427e75994677a8fc0074f9c55 # main
         with:
           needs: ${{ toJSON(needs) }}
           required: '["workflow-validation", "dependency-review", "build-package", "rust-core", "quality", "package", "browser", "page-quality"]'
