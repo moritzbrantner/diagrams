@@ -5,10 +5,15 @@ import * as React from "react";
 
 import { DiagramArrowMarker, getArrowMarkerProps } from "./diagram-arrow-marker";
 import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
-import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
+import {
+  estimateEdgeLabelBounds,
+  getRouteLabelPoint,
+  routeDiagramEdges,
+} from "./diagram-edge-routes";
 import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import { DiagramSvgItemInteraction } from "./diagram-svg-interaction";
 import {
+  AUTO_LAYOUT_GAP_X,
   getReactNodeAccessibleName,
   getDiagramCanvasStyle,
   getSpatialBounds,
@@ -111,7 +116,9 @@ const GROUP_SUMMARY_PREFIX = "__relationship-map-group-summary-";
 
 const DEFAULT_NODE_WIDTH = 184;
 const DEFAULT_NODE_HEIGHT = 92;
-const AUTO_LAYOUT_GAP = { x: 88, y: 72 } as const;
+const AUTO_LAYOUT_GAP = { x: AUTO_LAYOUT_GAP_X, y: 72 } as const;
+/** The `foreignObject` of an edge label, relative to its label point. */
+const EDGE_LABEL_FRAME = { x: -70, y: -26, width: 140, height: 32 } as const;
 
 const nodeToneClasses: Record<RelationshipMapTone, string> = {
   default: "border-border bg-background",
@@ -230,7 +237,7 @@ function RelationshipMap({
     },
     [internalCollapsedGroups, onCollapsedGroupIdsChange, setInternalCollapsedGroups],
   );
-  const edgeRoutes = routeDiagramEdges(validEdges, nodeMap, positionedNodes);
+  const edgeRoutes = routeDiagramEdges(validEdges, nodeMap, positionedNodes, getEdgeLabelBounds);
   const routePoints = edgeRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds(positionedNodes, routePoints, {
     x: 0,
@@ -414,10 +421,10 @@ function RelationshipMapEdgeShape({
         <foreignObject
           data-diagram-label="true"
           data-slot="relationship-map-edge-label"
-          x={labelPoint.x - 70}
-          y={labelPoint.y - 26}
-          width="140"
-          height="32"
+          x={labelPoint.x + EDGE_LABEL_FRAME.x}
+          y={labelPoint.y + EDGE_LABEL_FRAME.y}
+          width={EDGE_LABEL_FRAME.width}
+          height={EDGE_LABEL_FRAME.height}
         >
           <div className="mx-auto flex w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {edge.label}
@@ -464,6 +471,10 @@ function RelationshipMapNodeShape({ node }: { node: PositionedRelationshipMapNod
       </div>
     </foreignObject>
   );
+}
+
+function getEdgeLabelBounds(edge: RelationshipMapEdge) {
+  return estimateEdgeLabelBounds([edge.label], EDGE_LABEL_FRAME);
 }
 
 function getPositionedNodes(

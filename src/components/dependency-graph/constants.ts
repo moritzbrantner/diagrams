@@ -3,6 +3,8 @@ import type { DependencyGraphEdgeKind, DependencyGraphStatus } from "./types";
 
 export const DEFAULT_NODE_WIDTH = 188;
 export const DEFAULT_NODE_HEIGHT = 104;
+/** The `foreignObject` of an edge label, relative to its label point. */
+export const EDGE_LABEL_FRAME = { x: -70, y: -22, width: 140, height: 34 } as const;
 export const PART_HULL_PADDING = 28;
 export const SUMMARY_NODE_WIDTH = 168;
 export const SUMMARY_NODE_HEIGHT = 84;

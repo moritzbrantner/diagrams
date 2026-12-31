@@ -4,10 +4,16 @@ export function clampFiniteNumber(value: unknown, fallback = 0) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
+/**
+ * Horizontal gap between items that a diagram places itself: an edge label of up to 13 characters
+ * fits between two neighbors without touching them.
+ */
+export const AUTO_LAYOUT_GAP_X = 128;
+
 export function getAutoGridPosition(
   index: number,
   columns = 3,
-  gap = { x: 96, y: 80 },
+  gap = { x: AUTO_LAYOUT_GAP_X, y: 80 },
   size = { width: 200, height: 96 },
 ): DiagramPoint {
   const columnCount = Math.max(1, Math.floor(clampFiniteNumber(columns, 3)));

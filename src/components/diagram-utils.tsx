@@ -16,6 +16,7 @@ export {
   renderDefaultDiagramEdgeInspector,
 } from "./diagram-edge-inspector";
 export {
+  AUTO_LAYOUT_GAP_X,
   clampFiniteNumber,
   getAutoGridPosition,
   getCenter,

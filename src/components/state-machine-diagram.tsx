@@ -5,8 +5,13 @@ import * as React from "react";
 
 import { DiagramArrowMarker, getArrowMarkerProps } from "./diagram-arrow-marker";
 import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
-import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
 import {
+  estimateEdgeLabelBounds,
+  getRouteLabelPoint,
+  routeDiagramEdges,
+} from "./diagram-edge-routes";
+import {
+  AUTO_LAYOUT_GAP_X,
   clampFiniteNumber,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
@@ -96,6 +101,8 @@ type PositionedStateMachineState = StateMachineState &
 
 const STATE_WIDTH = 188;
 const STATE_HEIGHT = 96;
+/** The `foreignObject` of a transition label, relative to its label point. */
+const TRANSITION_LABEL_FRAME = { x: -82, y: -30, width: 164, height: 52 } as const;
 const transitionTone: Record<StateMachineTransitionKind, DiagramTone> = {
   transition: "default",
   internal: "muted",
@@ -170,7 +177,12 @@ function StateMachineDiagram({
     onSelect: onStateSelect,
     onDeselect: onStateDeselect,
   });
-  const transitionRoutes = routeDiagramEdges(validTransitions, stateMap, positionedStates);
+  const transitionRoutes = routeDiagramEdges(
+    validTransitions,
+    stateMap,
+    positionedStates,
+    getTransitionLabelBounds,
+  );
   const routePoints = transitionRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds(positionedStates, routePoints);
   const canvasStyle = getDiagramCanvasStyle(bounds, {
@@ -362,10 +374,10 @@ function TransitionShape({
       {(transition.event || transition.guard || transition.action) && labelPoint ? (
         <foreignObject
           data-diagram-label="true"
-          x={labelPoint.x - 82}
-          y={labelPoint.y - 30}
-          width={164}
-          height={52}
+          x={labelPoint.x + TRANSITION_LABEL_FRAME.x}
+          y={labelPoint.y + TRANSITION_LABEL_FRAME.y}
+          width={TRANSITION_LABEL_FRAME.width}
+          height={TRANSITION_LABEL_FRAME.height}
         >
           <div className="mx-auto grid w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {transition.event ? (
@@ -443,6 +455,17 @@ function StateShape({ state }: { state: PositionedStateMachineState }) {
   );
 }
 
+function getTransitionLabelBounds(transition: StateMachineTransition) {
+  return estimateEdgeLabelBounds(
+    [
+      transition.event,
+      typeof transition.guard === "string" ? `[${transition.guard}]` : transition.guard,
+      transition.action,
+    ],
+    TRANSITION_LABEL_FRAME,
+  );
+}
+
 function positionStates(
   states: readonly StateMachineState[],
   columns: number,
@@ -451,7 +474,7 @@ function positionStates(
     const fallback = getAutoGridPosition(
       index,
       columns,
-      { x: 96, y: 88 },
+      { x: AUTO_LAYOUT_GAP_X, y: 88 },
       { width: STATE_WIDTH, height: STATE_HEIGHT },
     );
     const simple = state.kind === "initial" || state.kind === "final";
