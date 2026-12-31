@@ -14,9 +14,14 @@ import * as React from "react";
 
 import { DiagramArrowMarker, getArrowMarkerProps } from "./diagram-arrow-marker";
 import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
-import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
+import {
+  estimateEdgeLabelBounds,
+  getRouteLabelPoint,
+  routeDiagramEdges,
+} from "./diagram-edge-routes";
 import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
+  AUTO_LAYOUT_GAP_X,
   clampFiniteNumber,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
@@ -143,6 +148,8 @@ type PositionedArchitectureDiagramBoundary = ArchitectureDiagramBoundary &
 
 const DEFAULT_NODE_WIDTH = 188;
 const DEFAULT_NODE_HEIGHT = 104;
+/** The `foreignObject` of a connection label, relative to its label point. */
+const CONNECTION_LABEL_FRAME = { x: -74, y: -26, width: 148, height: 40 } as const;
 const BOUNDARY_SUMMARY_PREFIX = "__architecture-diagram-boundary-summary-";
 const connectionTone: Record<ArchitectureDiagramConnectionKind, DiagramTone> = {
   sync: "accent",
@@ -278,7 +285,12 @@ function ArchitectureDiagram({
     },
     [internalCollapsedBoundaryIds, onCollapsedBoundaryIdsChange, setInternalCollapsedBoundaryIds],
   );
-  const connectionRoutes = routeDiagramEdges(validConnections, nodeMap, positionedNodes);
+  const connectionRoutes = routeDiagramEdges(
+    validConnections,
+    nodeMap,
+    positionedNodes,
+    getConnectionLabelBounds,
+  );
   const routePoints = connectionRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds(
     [...boundaryProjection.expandedBoundaries, ...positionedNodes],
@@ -505,10 +517,10 @@ function ArchitectureConnectionShape({
       {(connection.label || connection.protocol) && labelPoint ? (
         <foreignObject
           data-diagram-label="true"
-          x={labelPoint.x - 74}
-          y={labelPoint.y - 26}
-          width={148}
-          height={40}
+          x={labelPoint.x + CONNECTION_LABEL_FRAME.x}
+          y={labelPoint.y + CONNECTION_LABEL_FRAME.y}
+          width={CONNECTION_LABEL_FRAME.width}
+          height={CONNECTION_LABEL_FRAME.height}
         >
           <div
             data-slot="architecture-diagram-connection-label"
@@ -602,6 +614,10 @@ function getArchitectureBoundaryProjection(
   return { expandedBoundaries, hiddenNodeToProxyId, summaryNodes };
 }
 
+function getConnectionLabelBounds(connection: ArchitectureDiagramConnection) {
+  return estimateEdgeLabelBounds([connection.label, connection.protocol], CONNECTION_LABEL_FRAME);
+}
+
 function positionNodes(
   nodes: readonly ArchitectureDiagramNode[],
   columns: number,
@@ -610,7 +626,7 @@ function positionNodes(
     const fallback = getAutoGridPosition(
       index,
       columns,
-      { x: 96, y: 84 },
+      { x: AUTO_LAYOUT_GAP_X, y: 84 },
       { width: DEFAULT_NODE_WIDTH, height: DEFAULT_NODE_HEIGHT },
     );
 

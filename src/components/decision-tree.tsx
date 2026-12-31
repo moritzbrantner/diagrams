@@ -4,7 +4,7 @@ import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
 import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
-import { getRouteLabelPoint } from "./diagram-edge-routes";
+import { estimateEdgeLabelBounds, getRouteLabelPoint } from "./diagram-edge-routes";
 import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
   clampFiniteNumber,
@@ -119,6 +119,8 @@ const NODE_WIDTH = 188;
 const NODE_HEIGHT = 88;
 const LEVEL_GAP = 128;
 const SIBLING_GAP = 72;
+/** The `foreignObject` of a branch label, relative to its label point. */
+const BRANCH_LABEL_FRAME = { x: -54, y: -20, width: 108, height: 30 } as const;
 
 function DecisionTree({
   root,
@@ -235,6 +237,10 @@ function DecisionTree({
       target: nodeMap.get(edge.target)!,
       edgeIndex: index,
       obstacles: positionedNodes,
+      // Branch actions are buttons inside the label, so its text says nothing about its width.
+      labelBounds: branchActions
+        ? BRANCH_LABEL_FRAME
+        : estimateEdgeLabelBounds([edge.label], BRANCH_LABEL_FRAME),
     }),
   }));
   const routePoints = edgeRoutes.flatMap(({ route }) => route.points);
@@ -432,10 +438,10 @@ function DecisionEdgeShape({
       {edge.label && labelPoint ? (
         <foreignObject
           data-diagram-label="true"
-          x={labelPoint.x - 54}
-          y={labelPoint.y - 20}
-          width={108}
-          height={30}
+          x={labelPoint.x + BRANCH_LABEL_FRAME.x}
+          y={labelPoint.y + BRANCH_LABEL_FRAME.y}
+          width={BRANCH_LABEL_FRAME.width}
+          height={BRANCH_LABEL_FRAME.height}
         >
           <div className="mx-auto flex w-fit max-w-full items-center justify-center gap-1 rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {edge.label}

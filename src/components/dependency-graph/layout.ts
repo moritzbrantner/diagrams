@@ -1,4 +1,9 @@
-import { clampFiniteNumber, getAutoGridPosition, getSpatialBounds } from "../diagram-utils";
+import {
+  AUTO_LAYOUT_GAP_X,
+  clampFiniteNumber,
+  getAutoGridPosition,
+  getSpatialBounds,
+} from "../diagram-utils";
 
 import { DEFAULT_NODE_HEIGHT, DEFAULT_NODE_WIDTH, PART_HULL_PADDING } from "./constants";
 
@@ -81,7 +86,7 @@ export function positionNodes(
     const fallback = getAutoGridPosition(
       index,
       columns,
-      { x: 88, y: 72 },
+      { x: AUTO_LAYOUT_GAP_X, y: 72 },
       { width: DEFAULT_NODE_WIDTH, height: DEFAULT_NODE_HEIGHT },
     );
     const width = Math.max(120, clampFiniteNumber(node.width, DEFAULT_NODE_WIDTH));

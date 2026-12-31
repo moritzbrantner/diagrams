@@ -5,7 +5,11 @@ import * as React from "react";
 
 import { DiagramArrowMarker, getArrowMarkerProps } from "./diagram-arrow-marker";
 import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
-import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
+import {
+  estimateEdgeLabelBounds,
+  getRouteLabelPoint,
+  routeDiagramEdges,
+} from "./diagram-edge-routes";
 import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
   clampFiniteNumber,
@@ -132,6 +136,8 @@ const STEP_HEIGHT = 96;
 const LANE_HEADER = 132;
 const LANE_SIZE = 168;
 const STEP_GAP = 72;
+/** The `foreignObject` of a connector label, relative to its label point. */
+const CONNECTOR_LABEL_FRAME = { x: -68, y: -22, width: 136, height: 32 } as const;
 const LANE_SUMMARY_PREFIX = "__swimlane-diagram-lane-summary-";
 const connectorTone: Record<SwimlaneDiagramConnectorKind, DiagramTone> = {
   default: "default",
@@ -255,7 +261,12 @@ function SwimlaneDiagram({
     },
     [internalCollapsedLaneIds, onCollapsedLaneIdsChange, setInternalCollapsedLaneIds],
   );
-  const connectorRoutes = routeDiagramEdges(validConnectors, stepMap, renderSteps);
+  const connectorRoutes = routeDiagramEdges(
+    validConnectors,
+    stepMap,
+    renderSteps,
+    getConnectorLabelBounds,
+  );
   const routePoints = connectorRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds([...positionedLanes, ...renderSteps], routePoints);
   const canvasStyle = getDiagramCanvasStyle(bounds, {
@@ -464,10 +475,10 @@ function SwimlaneConnectorShape({
       {connector.label && labelPoint ? (
         <foreignObject
           data-diagram-label="true"
-          x={labelPoint.x - 68}
-          y={labelPoint.y - 22}
-          width={136}
-          height={32}
+          x={labelPoint.x + CONNECTOR_LABEL_FRAME.x}
+          y={labelPoint.y + CONNECTOR_LABEL_FRAME.y}
+          width={CONNECTOR_LABEL_FRAME.width}
+          height={CONNECTOR_LABEL_FRAME.height}
         >
           <div className="mx-auto flex w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {connector.label}
@@ -555,6 +566,10 @@ function getSwimlaneLaneProjection(
   }
 
   return { hiddenStepToProxyId, summarySteps };
+}
+
+function getConnectorLabelBounds(connector: SwimlaneDiagramConnector) {
+  return estimateEdgeLabelBounds([connector.label], CONNECTOR_LABEL_FRAME);
 }
 
 function positionLanes(

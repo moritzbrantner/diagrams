@@ -4,9 +4,14 @@ import { cn } from "@moritzbrantner/ui";
 import * as React from "react";
 
 import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
-import { getRouteLabelPoint, routeDiagramEdges } from "./diagram-edge-routes";
+import {
+  estimateEdgeLabelBounds,
+  getRouteLabelPoint,
+  routeDiagramEdges,
+} from "./diagram-edge-routes";
 import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
+  AUTO_LAYOUT_GAP_X,
   clampFiniteNumber,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
@@ -109,6 +114,8 @@ type PositionedEntityRelationshipEntity = EntityRelationshipEntity &
 const ENTITY_WIDTH = 232;
 const HEADER_HEIGHT = 42;
 const FIELD_HEIGHT = 28;
+/** The `foreignObject` of a relation label, relative to its label point. */
+const RELATION_LABEL_FRAME = { x: -70, y: -22, width: 140, height: 32 } as const;
 
 function EntityRelationshipDiagram({
   entities,
@@ -205,7 +212,12 @@ function EntityRelationshipDiagram({
     },
     [internalCollapsedEntityIds, onCollapsedEntityIdsChange, setInternalCollapsedEntityIds],
   );
-  const relationRoutes = routeDiagramEdges(validRelations, entityMap, renderEntities);
+  const relationRoutes = routeDiagramEdges(
+    validRelations,
+    entityMap,
+    renderEntities,
+    getRelationLabelBounds,
+  );
   const routePoints = relationRoutes.flatMap(({ route }) => route.points);
   const bounds = getSpatialBounds(renderEntities, routePoints);
   const canvasStyle = getDiagramCanvasStyle(bounds, {
@@ -401,10 +413,10 @@ function RelationShape({
       {relation.label && labelPoint ? (
         <foreignObject
           data-diagram-label="true"
-          x={labelPoint.x - 70}
-          y={labelPoint.y - 22}
-          width={140}
-          height={32}
+          x={labelPoint.x + RELATION_LABEL_FRAME.x}
+          y={labelPoint.y + RELATION_LABEL_FRAME.y}
+          width={RELATION_LABEL_FRAME.width}
+          height={RELATION_LABEL_FRAME.height}
         >
           <div className="mx-auto flex w-fit max-w-full rounded-md border bg-background px-2 py-1 text-center text-xs text-muted-foreground shadow-sm">
             {relation.label}
@@ -500,6 +512,10 @@ function EntityShape({
   );
 }
 
+function getRelationLabelBounds(relation: EntityRelationshipRelation) {
+  return estimateEdgeLabelBounds([relation.label], RELATION_LABEL_FRAME);
+}
+
 function positionEntities(
   entities: readonly EntityRelationshipEntity[],
   columns: number,
@@ -510,7 +526,7 @@ function positionEntities(
     const fallback = getAutoGridPosition(
       index,
       columns,
-      { x: 104, y: 88 },
+      { x: AUTO_LAYOUT_GAP_X, y: 88 },
       { width: ENTITY_WIDTH, height },
     );
 

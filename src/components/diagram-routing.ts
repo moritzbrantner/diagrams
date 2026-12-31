@@ -77,10 +77,17 @@ export type HullRouteInput = {
   target: Required<Pick<DiagramBoundsItem, "x" | "y" | "width" | "height">>;
   edgeIndex?: number;
   obstacles?: readonly DiagramBoundsItem[];
+  /**
+   * The box the edge label is drawn in, relative to its label point. Without it the label is
+   * assumed to fill the largest box a label can have.
+   */
+  labelBounds?: DiagramBounds;
   points?: readonly DiagramPoint[];
   waypoints?: readonly DiagramPoint[];
   selfLoop?: boolean;
 };
+
+const UNKNOWN_LABEL_BOUNDS: DiagramBounds = { x: -76, y: -24, width: 152, height: 48 };
 
 export type HullRoute = {
   points: readonly DiagramPoint[];
@@ -92,6 +99,7 @@ export function getHullRoute({
   target,
   edgeIndex = 0,
   obstacles = [],
+  labelBounds = UNKNOWN_LABEL_BOUNDS,
   points,
   waypoints,
   selfLoop,
@@ -103,7 +111,7 @@ export function getHullRoute({
     const routePoints = simplifyRoutePoints(points);
 
     return {
-      labelPoint: getRouteLabelPoint(routePoints, obstacleBounds),
+      labelPoint: getRouteLabelPoint(routePoints, obstacleBounds, labelBounds),
       points: routePoints,
     };
   }
@@ -117,6 +125,7 @@ export function getHullRoute({
       labelPoint: getRouteLabelPoint(
         [start, { x: start.x + offset, y: start.y }, { x: end.x + offset, y: end.y }, end],
         obstacleBounds,
+        labelBounds,
         { x: source.x + source.width + offset + 10, y: source.y + source.height / 2 },
       ),
       points: simplifyRoutePoints([
@@ -137,7 +146,7 @@ export function getHullRoute({
     const routePoints = simplifyRoutePoints([start, ...waypoints, end]);
 
     return {
-      labelPoint: getRouteLabelPoint(routePoints, obstacleBounds),
+      labelPoint: getRouteLabelPoint(routePoints, obstacleBounds, labelBounds),
       points: routePoints,
     };
   }
@@ -154,7 +163,7 @@ export function getHullRoute({
   });
 
   return {
-    labelPoint: getRouteLabelPoint(routePoints, obstacleBounds),
+    labelPoint: getRouteLabelPoint(routePoints, obstacleBounds, labelBounds),
     points: routePoints,
   };
 }
@@ -341,6 +350,7 @@ function getRouteScore(points: readonly DiagramPoint[], obstacles: readonly Diag
 function getRouteLabelPoint(
   points: readonly DiagramPoint[],
   obstacles: readonly DiagramBounds[],
+  labelBounds: DiagramBounds,
   preferredPoint = getPolylineMidpoint(points),
 ) {
   const segment = getPolylineMidSegment(points);
@@ -363,7 +373,7 @@ function getRouteLabelPoint(
       point: candidate,
       score:
         Math.hypot(candidate.x - preferredPoint.x, candidate.y - preferredPoint.y) +
-        getLabelObstaclePenalty(candidate, obstacles),
+        getLabelObstaclePenalty(candidate, labelBounds, obstacles),
     }))
     .sort((first, second) => first.score - second.score)[0].point;
 }
@@ -410,18 +420,40 @@ function getPolylineMidSegment(points: readonly DiagramPoint[]) {
   return null;
 }
 
-function getLabelObstaclePenalty(point: DiagramPoint, obstacles: readonly DiagramBounds[]) {
-  const labelBounds = normalizeBounds({
-    x: point.x - 76,
-    y: point.y - 24,
-    width: 152,
-    height: 48,
-  });
+/**
+ * Zero where the label keeps a small distance to every obstacle. Otherwise the more of the label an
+ * obstacle hides, the worse: nodes are drawn above edge labels.
+ */
+function getLabelObstaclePenalty(
+  point: DiagramPoint,
+  labelBounds: DiagramBounds,
+  obstacles: readonly DiagramBounds[],
+) {
+  const label = {
+    x: point.x + labelBounds.x,
+    y: point.y + labelBounds.y,
+    width: labelBounds.width,
+    height: labelBounds.height,
+  };
 
   return obstacles.reduce(
-    (penalty, obstacle) => penalty + (boundsOverlap(labelBounds, obstacle, 8) ? 800 : 0),
+    (penalty, obstacle) =>
+      boundsOverlap(label, obstacle, 8)
+        ? penalty + 800 + 4 * getOverlapArea(label, obstacle)
+        : penalty,
     0,
   );
+}
+
+function getOverlapArea(firstBounds: DiagramBounds, secondBounds: DiagramBounds) {
+  const width =
+    Math.min(firstBounds.x + firstBounds.width, secondBounds.x + secondBounds.width) -
+    Math.max(firstBounds.x, secondBounds.x);
+  const height =
+    Math.min(firstBounds.y + firstBounds.height, secondBounds.y + secondBounds.height) -
+    Math.max(firstBounds.y, secondBounds.y);
+
+  return Math.max(0, width) * Math.max(0, height);
 }
 
 function boundsOverlap(firstBounds: DiagramBounds, secondBounds: DiagramBounds, padding = 0) {

@@ -2,7 +2,7 @@ import { getArrowMarkerProps } from "../diagram-arrow-marker";
 import { getRouteLabelPoint } from "../diagram-edge-routes";
 import { defaultEdgeToneClasses, pointsToPath, type HullRoute } from "../diagram-utils";
 
-import { edgeToneByKind } from "./constants";
+import { EDGE_LABEL_FRAME, edgeToneByKind } from "./constants";
 
 import type { RenderDependencyGraphEdge } from "./types";
 import type * as React from "react";
@@ -43,10 +43,10 @@ export function DependencyGraphEdgeShape({
       {edge.label && labelPoint ? (
         <foreignObject
           data-diagram-label="true"
-          x={labelPoint.x - 70}
-          y={labelPoint.y - 22}
-          width={140}
-          height={34}
+          x={labelPoint.x + EDGE_LABEL_FRAME.x}
+          y={labelPoint.y + EDGE_LABEL_FRAME.y}
+          width={EDGE_LABEL_FRAME.width}
+          height={EDGE_LABEL_FRAME.height}
         >
           <div
             data-slot="dependency-graph-edge-label"

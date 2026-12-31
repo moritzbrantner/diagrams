@@ -6,21 +6,22 @@ import * as React from "react";
 import { DiagramCanvas, DiagramEmptyText, DiagramFigure } from "./diagram-canvas-frame";
 import { DiagramSvgToggleButton } from "./diagram-item-buttons";
 import {
-  clampFiniteNumber,
   DiagramSvgItemInteraction,
   getDiagramCanvasStyle,
   type DiagramItemAction,
   defaultEdgeToneClasses,
   defaultToneClasses,
-  getBoundaryPoint,
   getReactNodeAccessibleName,
   getSpatialBounds,
   type DiagramTone,
   useControlledSetState,
   useDiagramCanvasInteractions,
 } from "./diagram-utils";
+import { getMindMapEdgeCurve, positionMindMapNodes } from "./mind-map/layout";
 import { getNearestItemForKey, useDiagramItemFocus } from "./use-diagram-item-focus";
 import { withToggledId } from "./with-toggled-id";
+
+import type { MindMapFlatNode, MindMapLayout, PositionedMindMapNode } from "./mind-map/types";
 
 export type MindMapNode = {
   id: string;
@@ -30,23 +31,16 @@ export type MindMapNode = {
   children?: readonly MindMapNode[];
 };
 
-export type MindMapFlatNode = {
-  id: string;
-  label: React.ReactNode;
-  description?: React.ReactNode;
-  parentId?: string;
-  x?: number;
-  y?: number;
-  tone?: DiagramTone;
-};
-
-export type MindMapLayout = "radial" | "tree";
-
 export type MindMapNodeAction = DiagramItemAction<PositionedMindMapNode>;
 
 export type MindMapProps = Omit<React.ComponentProps<"figure">, "children"> & {
   root?: MindMapNode;
   nodes?: readonly MindMapFlatNode[];
+  /**
+   * `radial` (the default) puts the root in the middle, every level on its own ring and every
+   * branch in its own sector. `tree` puts every level in a column and centers a node on its
+   * children. A node that has `x` or `y` keeps it.
+   */
   layout?: MindMapLayout;
   ariaLabel?: string;
   caption?: React.ReactNode;
@@ -73,16 +67,6 @@ export type MindMapProps = Omit<React.ComponentProps<"figure">, "children"> & {
     expanded: boolean,
   ) => void;
 };
-
-type PositionedMindMapNode = MindMapFlatNode & {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
-const NODE_WIDTH = 176;
-const NODE_HEIGHT = 76;
 
 function MindMap({
   root,
@@ -120,7 +104,7 @@ function MindMap({
     [allFlatNodes, internalExpandedNodeIds],
   );
   const positionedNodes = React.useMemo(
-    () => positionNodes(flatNodes, layout),
+    () => positionMindMapNodes(flatNodes, layout),
     [flatNodes, layout],
   );
   const nodeMap = React.useMemo(
@@ -201,7 +185,11 @@ function MindMap({
           <>
             <g data-slot="mind-map-edges">
               {edges.map((edge) => (
-                <MindMapEdgeShape key={`${edge.source.id}-${edge.target.id}`} edge={edge} />
+                <MindMapEdgeShape
+                  key={`${edge.source.id}-${edge.target.id}`}
+                  edge={edge}
+                  layout={layout}
+                />
               ))}
             </g>
             <g data-slot="mind-map-nodes">
@@ -253,24 +241,21 @@ function MindMap({
 
 function MindMapEdgeShape({
   edge,
+  layout,
 }: {
   edge: { source: PositionedMindMapNode; target: PositionedMindMapNode };
+  layout: MindMapLayout;
 }) {
-  const sourceCenter = {
-    x: edge.source.x + edge.source.width / 2,
-    y: edge.source.y + edge.source.height / 2,
-  };
-  const targetCenter = {
-    x: edge.target.x + edge.target.width / 2,
-    y: edge.target.y + edge.target.height / 2,
-  };
-  const source = getBoundaryPoint(edge.source, targetCenter);
-  const target = getBoundaryPoint(edge.target, sourceCenter);
+  const [start, firstControl, secondControl, end] = getMindMapEdgeCurve(
+    edge.source,
+    edge.target,
+    layout,
+  );
 
   return (
     <path
       data-slot="mind-map-edge"
-      d={`M ${source.x} ${source.y} C ${(source.x + target.x) / 2} ${source.y}, ${(source.x + target.x) / 2} ${target.y}, ${target.x} ${target.y}`}
+      d={`M ${start.x} ${start.y} C ${firstControl.x} ${firstControl.y}, ${secondControl.x} ${secondControl.y}, ${end.x} ${end.y}`}
       fill="none"
       strokeWidth={2}
       className={defaultEdgeToneClasses.muted}
@@ -327,65 +312,6 @@ function flattenRoot(root: MindMapNode) {
   return flatNodes;
 }
 
-function positionNodes(
-  nodes: readonly MindMapFlatNode[],
-  layout: MindMapLayout,
-): PositionedMindMapNode[] {
-  if (layout === "tree") {
-    const levelCounts = new Map<number, number>();
-    const levels = new Map<string, number>();
-
-    for (const node of nodes) {
-      levels.set(node.id, node.parentId ? (levels.get(node.parentId) ?? 0) + 1 : 0);
-    }
-
-    return nodes.map((node) => {
-      const level = levels.get(node.id) ?? 0;
-      const slot = levelCounts.get(level) ?? 0;
-      levelCounts.set(level, slot + 1);
-
-      return {
-        ...node,
-        x: clampFiniteNumber(node.x, level * 248),
-        y: clampFiniteNumber(node.y, slot * 116),
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-      };
-    });
-  }
-
-  const center = { x: 320, y: 220 };
-  const rootNode = nodes.find((node) => !node.parentId) ?? nodes[0];
-  const children = nodes.filter((node) => node.id !== rootNode?.id);
-
-  return nodes.map((node, index) => {
-    if (node.id === rootNode?.id) {
-      return {
-        ...node,
-        x: clampFiniteNumber(node.x, center.x - NODE_WIDTH / 2),
-        y: clampFiniteNumber(node.y, center.y - NODE_HEIGHT / 2),
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-      };
-    }
-
-    const childIndex = Math.max(
-      0,
-      children.findIndex((child) => child.id === node.id),
-    );
-    const angle = (childIndex / Math.max(1, children.length)) * Math.PI * 2 - Math.PI / 2;
-    const radius = 220 + Math.floor(index / 8) * 72;
-
-    return {
-      ...node,
-      x: clampFiniteNumber(node.x, center.x + Math.cos(angle) * radius - NODE_WIDTH / 2),
-      y: clampFiniteNumber(node.y, center.y + Math.sin(angle) * radius - NODE_HEIGHT / 2),
-      width: NODE_WIDTH,
-      height: NODE_HEIGHT,
-    };
-  });
-}
-
 function filterExpandedMindMapNodes(
   nodes: readonly MindMapFlatNode[],
   expandedNodeIds: ReadonlySet<string>,
@@ -420,4 +346,4 @@ function filterExpandedMindMapNodes(
 }
 
 export { MindMap };
-export type { DiagramTone as MindMapTone, PositionedMindMapNode };
+export type { DiagramTone as MindMapTone, MindMapFlatNode, MindMapLayout, PositionedMindMapNode };
