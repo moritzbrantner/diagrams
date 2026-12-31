@@ -26,9 +26,31 @@ export const MindMapStory: ComponentsStory = {
           label: "Diagrams",
           tone: "accent",
           children: [
-            { id: "structure", label: "Structure" },
-            { id: "workflow", label: "Workflow" },
-            { id: "systems", label: "Systems" },
+            {
+              id: "structure",
+              label: "Structure",
+              children: [
+                { id: "org-chart", label: "Org chart" },
+                { id: "decision-tree", label: "Decision tree" },
+              ],
+            },
+            {
+              id: "workflow",
+              label: "Workflow",
+              children: [
+                { id: "process-map", label: "Process map" },
+                { id: "swimlanes", label: "Swimlanes" },
+                { id: "gantt-chart", label: "Gantt chart" },
+              ],
+            },
+            {
+              id: "systems",
+              label: "Systems",
+              children: [
+                { id: "architecture", label: "Architecture" },
+                { id: "dependencies", label: "Dependencies" },
+              ],
+            },
           ],
         }}
       />
